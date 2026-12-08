@@ -1,0 +1,8 @@
+# Lighter model set for 16 GB laptops. Six different models, all 8B or smaller.
+agents:
+  - {id: analyst, name: Product Analyst, role: "Turns the GitHub issue into a structured, testable requirement and judges readiness", provider: ollama, model: "llama3.1:8b"}
+  - {id: architect, name: Solution Architect, role: "Reads the codebase and produces the implementation plan", provider: ollama, model: "qwen2.5:7b"}
+  - {id: developer, name: Developer, role: "Implements the plan in an isolated worktree with restricted repository tools", provider: ollama, model: "qwen2.5-coder:7b"}
+  - {id: qa, name: QA Engineer, role: "Runs the tests, maps them to acceptance criteria and reports defects", provider: ollama, model: "mistral:7b"}
+  - {id: security, name: Security Reviewer, role: "Advisory review of the diff for unsafe code and convention breaks, beside deterministic scans", provider: ollama, model: "gemma3:4b"}
+  - {id: release, name: Release Manager, role: "Writes the pull request from verified evidence and opens it", provider: ollama, model: "llama3.2:3b"}

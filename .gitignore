@@ -1,0 +1,18 @@
+# dependencies (no trailing slash: also ignores the node_modules symlink in factory worktrees)
+node_modules
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+
+# build output
+dist
+
+# local data: SQLite database and factory worktrees
+backend/.data
+
+# secrets
+.env
+*.pem
+*.egg-info
+*.tsbuildinfo

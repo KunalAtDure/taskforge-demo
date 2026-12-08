@@ -1,0 +1,38 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --color-ink: #0b1f3a;
+  --color-ink-soft: #4a5d78;
+  --color-ink-faint: #7b8ba3;
+  --color-canvas: #f6f8fb;
+  --color-line: #e3e8f0;
+  --color-line-strong: #cfd8e5;
+  --color-brand: #2563eb;
+  --color-brand-soft: #e8f0fe;
+  --color-teal: #0d9488;
+  --color-teal-soft: #e0f5f2;
+  --color-violet: #7c3aed;
+  --color-violet-soft: #f1eafe;
+  --color-amber: #b45309;
+  --color-amber-soft: #fef3c7;
+  --color-danger: #c62828;
+  --color-danger-soft: #fdecec;
+  --color-success: #15803d;
+  --color-success-soft: #e7f6ec;
+  --shadow-card: 0 1px 2px rgb(11 31 58 / 0.04), 0 2px 8px rgb(11 31 58 / 0.04);
+  --shadow-lift: 0 4px 16px rgb(11 31 58 / 0.08);
+}
+
+html, body, #root { height: 100%; }
+body { @apply bg-canvas text-ink antialiased; font-feature-settings: "cv11", "ss01"; }
+
+@keyframes flow { to { stroke-dashoffset: -24; } }
+.connector-active { stroke-dasharray: 6 6; animation: flow 0.8s linear infinite; }
+@keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 rgb(37 99 235 / 0.35); } 70% { box-shadow: 0 0 0 8px rgb(37 99 235 / 0); } 100% { box-shadow: 0 0 0 0 rgb(37 99 235 / 0); } }
+.pulse-ring { animation: pulse-ring 1.8s ease-out infinite; }
+@media (prefers-reduced-motion: reduce) { .connector-active, .pulse-ring { animation: none; } }
+
+.diff-line { @apply font-mono text-[12.5px] leading-[1.55] whitespace-pre px-3; }
+@keyframes progress { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }

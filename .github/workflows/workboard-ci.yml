@@ -1,0 +1,89 @@
+name: WorkBoard CI
+
+# Independent verification of every pull request to the WorkBoard app, including the factory's.
+# The factory's token has no Workflows permission, so it cannot change this file.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workboard-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scope-guard:
+    name: scope-guard
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Factory changes stay inside demo-app/ and away from protected paths
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          git show "$BASE_SHA:.github/scripts/scope-guard.sh" > "$RUNNER_TEMP/guard.sh"
+          git show "$BASE_SHA:.github/factory-protected-paths.txt" > "$RUNNER_TEMP/protected.txt"
+          bash "$RUNNER_TEMP/guard.sh" "$BASE_SHA" "$HEAD_SHA" "$HEAD_REF" "$RUNNER_TEMP/protected.txt"
+
+  workboard-checks:
+    name: workboard-checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: demo-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: demo-app/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm audit --audit-level=high
+
+  acceptance:
+    name: acceptance
+    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'factory/issue-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: demo-app/package-lock.json
+      - run: npm ci
+        working-directory: demo-app
+      - name: Human-written acceptance tests named in the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          issue=$(sed -E 's#^factory/issue-([0-9]+).*#\1#' <<< "$HEAD_REF")
+          [[ "$issue" =~ ^[0-9]+$ ]] || { echo "::error::Unexpected branch name $HEAD_REF"; exit 1; }
+          file=$(gh issue view "$issue" -R "$GITHUB_REPOSITORY" --json body --jq .body \
+            | grep -oE 'acceptance/[A-Za-z0-9_.-]+\.test\.tsx?' | head -n 1 || true)
+          if [[ -z "$file" ]]; then
+            echo "::notice::Issue #$issue names no acceptance tests; review the criteria by hand."
+            exit 0
+          fi
+          [[ -f "demo-app/$file" ]] || { echo "::error::$file not found"; exit 1; }
+          cd demo-app && npx vitest run "$file"

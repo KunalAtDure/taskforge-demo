@@ -1,0 +1,365 @@
+from __future__ import annotations
+
+import asyncio
+import json
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import StreamingResponse
+
+from app.agents.registry import all_agents
+from app.api.schemas import AgentUpdate, RunStart, TaskCreate, TaskUpdate
+from app.config import get_settings
+from app.integrations.git import GitRepo
+from app.integrations.github import GitHubClient, GitHubError
+from app.models.db import AgentConfig, AgentExecution, Event, Run, ToolCall, session
+from app.orchestrator.engine import Orchestrator, StartError
+from app.orchestrator.states import ACTIVE
+from app.services import board, labels, seed
+from app.services.events import bus, serialize_event
+from app.services.llm import PROVIDERS, model_available, provider_status
+
+router = APIRouter(prefix="/api")
+_orchestrator: Orchestrator | None = None
+
+
+def orchestrator() -> Orchestrator:
+    global _orchestrator
+    if _orchestrator is None:
+        _orchestrator = Orchestrator()
+    return _orchestrator
+
+
+def github() -> GitHubClient:
+    return orchestrator().github
+
+
+def _gh_error(e: GitHubError) -> HTTPException:
+    return HTTPException(status_code=502, detail=str(e))
+
+
+def require_github() -> GitHubClient:
+    if not get_settings().github_configured:
+        raise HTTPException(status_code=409, detail="GitHub is not configured. Set GITHUB_REPO and GitHub App or token credentials, then restart.")
+    return github()
+
+
+# Health and readiness
+@router.get("/health")
+def health() -> dict[str, Any]:
+    return {"ok": True, "mode": get_settings().taskforge_mode}
+
+
+@router.get("/readiness")
+async def readiness() -> dict[str, Any]:
+    s = get_settings()
+    gh: dict[str, Any] = {"configured": s.github_configured, "repo": s.github_repo, "auth": github().auth.kind, "connected": False, "detail": ""}
+    if s.github_configured:
+        try:
+            repo = await github().get_repo()
+            gh.update(connected=True, detail=f"Connected to {repo['full_name']} ({'private' if repo['private'] else 'public'})", default_branch=repo.get("default_branch"))
+        except GitHubError as e:
+            gh["detail"] = str(e)
+    else:
+        gh["detail"] = "Set GITHUB_REPO and GITHUB_APP_ID + GITHUB_APP_PRIVATE_KEY_PATH (or GITHUB_TOKEN)."
+    local_repo = GitRepo(s.target_repo_path)
+    workspace = {
+        "repo_path": str(s.target_repo_path),
+        "is_git_repo": local_repo.is_repo(),
+        "app_dir": s.target_app_dir,
+        "dependencies_installed": (s.target_repo_path / s.target_app_dir / "node_modules").is_dir(),
+    }
+    providers = await provider_status()
+    agents = []
+    for cfg in all_agents():
+        ok, why = model_available(providers, cfg.provider, cfg.model)
+        agents.append({"id": cfg.id, "name": cfg.name, "provider": cfg.provider, "model": cfg.model, "enabled": cfg.enabled, "available": ok and cfg.enabled, "detail": why if cfg.enabled else "disabled"})
+    live_ready = gh["connected"] and workspace["is_git_repo"] and workspace["dependencies_installed"] and all(a["available"] for a in agents)
+    return {
+        "mode": s.taskforge_mode,
+        "github": gh,
+        "workspace": workspace,
+        "providers": providers,
+        "agents": agents,
+        "ready": live_ready if s.taskforge_mode == "live" else True,
+        "limits": {
+            "max_fix_attempts": s.max_fix_attempts,
+            "run_timeout_seconds": s.run_timeout_seconds,
+            "run_token_budget": s.run_token_budget,
+            "developer_max_steps": s.developer_max_steps,
+        },
+    }
+
+
+# WorkBoard (GitHub issues)
+@router.get("/board")
+async def get_board() -> dict[str, Any]:
+    gh = require_github()
+    try:
+        tasks = await board.list_tasks(gh)
+    except GitHubError as e:
+        raise _gh_error(e) from e
+    return {"source": f"github:{gh.repo}", "tasks": tasks, "metrics": board.metrics(tasks)}
+
+
+@router.get("/board/tasks/{number}")
+async def get_task(number: int) -> dict[str, Any]:
+    gh = require_github()
+    try:
+        issue = await gh.get_issue(number)
+        return {"task": board.to_task(issue), "activity": await board.activity(gh, number)}
+    except GitHubError as e:
+        raise _gh_error(e) from e
+
+
+@router.post("/board/tasks")
+async def create_task(body: TaskCreate) -> dict[str, Any]:
+    gh = require_github()
+    status_label = {"todo": "status:todo", "in-progress": "status:in-progress", "completed": "status:done"}[body.status]
+    try:
+        issue = await gh.create_issue(body.title, board.build_body(body.description, body.owner, body.due_date, body.acceptance_criteria), [status_label, f"priority:{body.priority}"])
+        if body.status == "completed":
+            issue = await gh.update_issue(issue["number"], state="closed")
+    except GitHubError as e:
+        raise _gh_error(e) from e
+    return board.to_task(issue)
+
+
+@router.patch("/board/tasks/{number}")
+async def update_task(number: int, body: TaskUpdate) -> dict[str, Any]:
+    gh = require_github()
+    try:
+        issue = await gh.get_issue(number)
+        current = board.to_task(issue)
+        fields: dict[str, Any] = {}
+        if body.title is not None:
+            fields["title"] = body.title
+        if any(v is not None for v in (body.description, body.owner, body.due_date, body.acceptance_criteria)):
+            keep = "\n".join(line for line in (issue.get("body") or "").splitlines() if line.lower().startswith("acceptance test"))
+            fields["body"] = board.build_body(
+                body.description if body.description is not None else current["description"],
+                body.owner if body.owner is not None else current["owner"],
+                body.due_date if body.due_date is not None else current["due_date"],
+                body.acceptance_criteria if body.acceptance_criteria is not None else current["acceptance_criteria"],
+                keep,
+            )
+        if fields:
+            issue = await gh.update_issue(number, **fields)
+        if body.priority is not None and body.priority != current["priority"]:
+            for p in ("high", "medium", "low"):
+                await gh.remove_label(number, f"priority:{p}")
+            await gh.add_labels(number, [f"priority:{body.priority}"])
+        if body.status is not None and body.status != current["status"]:
+            issue = await labels.set_board_status(gh, issue, body.status)
+        issue = await gh.get_issue(number)
+    except GitHubError as e:
+        raise _gh_error(e) from e
+    return board.to_task(issue)
+
+
+@router.post("/github/seed")
+async def seed_github() -> dict[str, Any]:
+    gh = require_github()
+    try:
+        return await seed.seed(gh)
+    except GitHubError as e:
+        raise _gh_error(e) from e
+
+
+@router.get("/github/issues")
+async def factory_issues() -> dict[str, Any]:
+    gh = require_github()
+    try:
+        tasks = await board.list_tasks(gh)
+    except GitHubError as e:
+        raise _gh_error(e) from e
+    open_tasks = [t for t in tasks if t["status"] != "completed"]
+    return {"issues": open_tasks, "eligible": [t["number"] for t in open_tasks if "factory:ready" in t["labels"]]}
+
+
+# Agents
+def _agent_stats() -> dict[str, dict[str, Any]]:
+    stats: dict[str, dict[str, Any]] = {}
+    with session() as db:
+        for ex in db.query(AgentExecution).filter(AgentExecution.simulated.is_(False)):
+            s = stats.setdefault(ex.agent_id, {"executions": 0, "completed": 0, "failed": 0, "tokens": 0, "seconds": 0.0})
+            s["executions"] += 1
+            s["completed"] += ex.status == "completed"
+            s["failed"] += ex.status in ("failed", "requires_human")
+            s["tokens"] += ex.prompt_tokens + ex.completion_tokens
+            if ex.finished_at and ex.started_at:
+                s["seconds"] += (ex.finished_at - ex.started_at).total_seconds()
+    for s in stats.values():
+        s["avg_seconds"] = round(s["seconds"] / s["executions"], 1) if s["executions"] else 0
+    return stats
+
+
+@router.get("/agents")
+async def list_agents() -> dict[str, Any]:
+    providers = await provider_status()
+    stats = _agent_stats()
+    out = []
+    from app.agents.definitions import INSTRUCTIONS
+
+    for cfg in all_agents():
+        ok, why = model_available(providers, cfg.provider, cfg.model)
+        out.append({
+            "id": cfg.id, "name": cfg.name, "role": cfg.role, "provider": cfg.provider, "model": cfg.model,
+            "enabled": cfg.enabled, "temperature": cfg.temperature, "available": ok, "availability_detail": why,
+            "instructions": INSTRUCTIONS[cfg.id], "stats": stats.get(cfg.id, {"executions": 0, "completed": 0, "failed": 0, "tokens": 0, "avg_seconds": 0}),
+        })
+    return {"agents": out, "providers": {k: {"label": v["label"], **providers[k]} for k, v in PROVIDERS.items()}}
+
+
+@router.put("/agents/{agent_id}")
+def update_agent(agent_id: str, body: AgentUpdate) -> dict[str, Any]:
+    with session() as db:
+        if db.query(Run).filter(Run.state.in_(ACTIVE)).count():
+            raise HTTPException(409, "Cannot change agent models while a run is active")
+        cfg = db.get(AgentConfig, agent_id)
+        if cfg is None:
+            raise HTTPException(404, "Unknown agent")
+        for field, value in body.model_dump(exclude_none=True).items():
+            setattr(cfg, field, value.strip() if isinstance(value, str) else value)
+        db.commit()
+        return {"id": cfg.id, "provider": cfg.provider, "model": cfg.model, "enabled": cfg.enabled, "temperature": cfg.temperature}
+
+
+# Runs
+def _run_summary(run: Run) -> dict[str, Any]:
+    duration = (run.finished_at - run.started_at).total_seconds() if run.finished_at else None
+    return {
+        "id": run.id, "issue_number": run.issue_number, "issue_title": run.issue_title, "mode": run.mode, "state": run.state,
+        "branch": run.branch, "pr_number": run.pr_number, "pr_url": run.pr_url, "error": run.error, "fix_attempts": run.fix_attempts,
+        "tokens_total": run.tokens_total, "cost_total": run.cost_total, "started_at": run.started_at.isoformat(),
+        "finished_at": run.finished_at.isoformat() if run.finished_at else None, "duration_seconds": duration,
+        "cancel_requested": run.cancel_requested,
+    }
+
+
+@router.post("/runs")
+async def start_run(body: RunStart) -> dict[str, Any]:
+    try:
+        run = await orchestrator().start(body.issue_number)
+    except StartError as e:
+        raise HTTPException(409, str(e)) from e
+    except GitHubError as e:
+        raise _gh_error(e) from e
+    return _run_summary(run)
+
+
+@router.get("/runs")
+def list_runs(limit: int = Query(50, le=200)) -> dict[str, Any]:
+    with session() as db:
+        runs = db.query(Run).order_by(Run.id.desc()).limit(limit).all()
+        return {"runs": [_run_summary(r) for r in runs]}
+
+
+@router.get("/runs/{run_id}")
+def get_run(run_id: int) -> dict[str, Any]:
+    with session() as db:
+        run = db.get(Run, run_id)
+        if run is None:
+            raise HTTPException(404, "Unknown run")
+        executions = db.query(AgentExecution).filter_by(run_id=run_id).order_by(AgentExecution.id).all()
+        events = db.query(Event).filter_by(run_id=run_id).order_by(Event.id).all()
+        tools = db.query(ToolCall).filter_by(run_id=run_id).order_by(ToolCall.id).all()
+        ctx = dict(run.context or {})
+        return {
+            "run": _run_summary(run),
+            "context": {k: v for k, v in ctx.items() if k != "diff"},
+            "diff": ctx.get("diff", ""),
+            "executions": [
+                {
+                    "id": e.id, "agent_id": e.agent_id, "attempt": e.attempt, "status": e.status, "activity": e.activity,
+                    "provider": e.provider, "model": e.model, "models_called": e.models_called, "simulated": e.simulated,
+                    "input": e.input, "output": e.output, "error": e.error, "prompt_tokens": e.prompt_tokens,
+                    "completion_tokens": e.completion_tokens, "cost": e.cost, "llm_calls": e.llm_calls,
+                    "started_at": e.started_at.isoformat() if e.started_at else None,
+                    "finished_at": e.finished_at.isoformat() if e.finished_at else None,
+                }
+                for e in executions
+            ],
+            "events": [serialize_event(e) for e in events],
+            "tool_calls": [
+                {"id": t.id, "agent_id": t.agent_id, "execution_id": t.execution_id, "ts": t.ts.isoformat(), "tool": t.tool, "args": t.args, "ok": t.ok, "result": t.result_summary, "duration_ms": t.duration_ms}
+                for t in tools
+            ],
+        }
+
+
+@router.post("/runs/{run_id}/cancel")
+def cancel_run(run_id: int) -> dict[str, Any]:
+    try:
+        orchestrator().cancel(run_id)
+    except KeyError as e:
+        raise HTTPException(404, "Unknown run") from e
+    return {"ok": True}
+
+
+@router.get("/overview")
+async def overview() -> dict[str, Any]:
+    with session() as db:
+        runs = db.query(Run).filter(Run.mode == "live").all()
+        finished = [r for r in runs if r.finished_at]
+        durations = [(r.finished_at - r.started_at).total_seconds() for r in finished]
+        recent = db.query(Event).order_by(Event.id.desc()).limit(25).all()
+        stats = {
+            "active_runs": sum(r.state in ACTIVE for r in runs),
+            "prs_created": sum(r.pr_number is not None for r in runs),
+            "successful_runs": sum(r.state == "pr_created" for r in runs),
+            "failed_runs": sum(r.state in ("failed", "requires_human") for r in runs),
+            "cancelled_runs": sum(r.state == "cancelled" for r in runs),
+            "avg_duration_seconds": round(sum(durations) / len(durations)) if durations else None,
+            "tokens_total": sum(r.tokens_total for r in runs),
+            "cost_total": round(sum(r.cost_total for r in runs), 4),
+            "runs_by_day": _runs_by_day(runs),
+        }
+        activity = [serialize_event(e) for e in recent]
+    board_metrics = None
+    board_error = None
+    if get_settings().github_configured:
+        try:
+            board_metrics = board.metrics(await board.list_tasks(github()))
+        except GitHubError as e:
+            board_error = str(e)
+    else:
+        board_error = "GitHub is not configured"
+    return {"factory": stats, "board": board_metrics, "board_error": board_error, "activity": activity, "mode": get_settings().taskforge_mode}
+
+
+def _runs_by_day(runs: list[Run]) -> list[dict[str, Any]]:
+    days: dict[str, dict[str, Any]] = {}
+    for r in runs:
+        d = r.started_at.date().isoformat()
+        day = days.setdefault(d, {"day": d, "pr_created": 0, "stopped": 0})
+        if r.state == "pr_created":
+            day["pr_created"] += 1
+        elif r.state in ("failed", "requires_human", "cancelled"):
+            day["stopped"] += 1
+    return sorted(days.values(), key=lambda x: x["day"])[-14:]
+
+
+# Server-Sent Events
+@router.get("/stream")
+async def stream(request: Request, run_id: int | None = None) -> StreamingResponse:
+    queue = bus.subscribe()
+
+    async def gen():
+        try:
+            yield "retry: 3000\n\n"
+            while True:
+                if await request.is_disconnected():
+                    break
+                try:
+                    event = await asyncio.wait_for(queue.get(), timeout=15)
+                except TimeoutError:
+                    yield ": keep-alive\n\n"
+                    continue
+                if run_id is not None and event.get("run_id") != run_id:
+                    continue
+                yield f"id: {event['id']}\nevent: factory\ndata: {json.dumps(event)}\n\n"
+        finally:
+            bus.unsubscribe(queue)
+
+    return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})

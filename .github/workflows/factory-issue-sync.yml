@@ -1,0 +1,30 @@
+name: Factory issue sync
+
+# When a human merges a factory pull request, mark its issue Completed on the WorkBoard.
+# ("Closes #N" in the PR body closes the issue; this keeps the labels consistent.)
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  issues: write
+
+jobs:
+  sync:
+    if: github.event.pull_request.merged == true && startsWith(github.head_ref, 'factory/issue-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_REF: ${{ github.head_ref }}
+          MERGED_BY: ${{ github.event.pull_request.merged_by.login }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          issue=$(sed -E 's#^factory/issue-([0-9]+).*#\1#' <<< "$HEAD_REF")
+          [[ "$issue" =~ ^[0-9]+$ ]] || exit 0
+          gh issue edit "$issue" -R "$GITHUB_REPOSITORY" --add-label status:done \
+            --remove-label status:in-progress --remove-label factory:review || true
+          gh issue close "$issue" -R "$GITHUB_REPOSITORY" --reason completed || true
+          gh issue comment "$issue" -R "$GITHUB_REPOSITORY" --body "Completed: #$PR merged by @$MERGED_BY."

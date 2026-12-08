@@ -1,0 +1,9 @@
+# Paths a factory pull request (branch factory/*) must not change. CI reads this file from the BASE branch.
+# Anything outside demo-app/ is also refused.
+demo-app/acceptance/
+demo-app/package.json
+demo-app/package-lock.json
+demo-app/tsconfig.json
+demo-app/vite.config.ts
+demo-app/eslint.config.js
+demo-app/AGENTS.md
