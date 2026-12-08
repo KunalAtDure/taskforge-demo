@@ -100,7 +100,7 @@ export function AgentsPage() {
         <>
           <div className="mb-5 flex flex-wrap gap-2">
             {Object.entries(data.providers).map(([id, p]) => (
-              <Badge key={id} tone={p.available ? 'green' : 'neutral'}>{p.label}: {p.available ? (id === 'ollama' ? `${p.models.length} models pulled` : 'key set') : 'not configured'}</Badge>
+              <Badge key={id} tone={p.available ? 'green' : 'neutral'}>{p.label}: {p.available ? (id === 'ollama' ? `${p.models.length} models ${p.label.includes('Cloud') ? 'available' : 'pulled'}` : 'key set') : 'not configured'}</Badge>
             ))}
           </div>
           <div className="grid gap-4 xl:grid-cols-2">

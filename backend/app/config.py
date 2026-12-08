@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     # LLM providers. Keys are read by LiteLLM from the standard variables
     # (ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY); Ollama needs only its URL.
     ollama_api_base: str = "http://localhost:11434"
+    # Ollama Cloud: set OLLAMA_API_BASE=https://ollama.com and OLLAMA_API_KEY. Sent as a Bearer token;
+    # never passed to agents or the workspace.
+    ollama_api_key: str = ""
     # Ollama's default context (2048) is too small for tool loops; 16k fits the WorkBoard comfortably.
     ollama_num_ctx: int = 16384
     agents_config_path: Path = BACKEND_DIR / "agents.yaml"  # relative paths resolve from the repository root
@@ -60,6 +63,14 @@ class Settings(BaseSettings):
     @property
     def db_url(self) -> str:
         return self.database_url or f"sqlite:///{self.data_dir / 'taskforge.db'}"
+
+    @property
+    def ollama_is_cloud(self) -> bool:
+        return "ollama.com" in self.ollama_api_base
+
+    @property
+    def ollama_headers(self) -> dict[str, str]:
+        return {"Authorization": f"Bearer {self.ollama_api_key}"} if self.ollama_api_key else {}
 
     @property
     def worktrees_dir(self) -> Path:

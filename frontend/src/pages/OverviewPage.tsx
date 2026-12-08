@@ -53,7 +53,7 @@ export function OverviewPage() {
         <Kpi label="Successful" value={f.successful_runs} icon={<CircleCheck size={15} />} tone="text-success" />
         <Kpi label="Stopped or failed" value={f.failed_runs} icon={<CircleX size={15} />} tone="text-danger" sub={`${f.cancelled_runs} cancelled`} />
         <Kpi label="Avg. duration" value={formatDuration(f.avg_duration_seconds)} icon={<Timer size={15} />} />
-        <Kpi label="AI usage" value={formatTokens(f.tokens_total)} icon={<Coins size={15} />} sub={f.cost_total ? `$${f.cost_total.toFixed(2)} estimated` : 'local models: $0'} />
+        <Kpi label="AI usage" value={formatTokens(f.tokens_total)} icon={<Coins size={15} />} sub={f.cost_total ? `$${f.cost_total.toFixed(2)} estimated` : 'cost not reported by the provider'} />
       </div>
 
       <div className="grid gap-5 xl:grid-cols-[1fr_1fr_1.1fr]">

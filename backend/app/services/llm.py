@@ -88,6 +88,10 @@ class LiteLLMClient:
         if provider == "ollama":
             kwargs["api_base"] = settings.ollama_api_base
             kwargs["num_ctx"] = settings.ollama_num_ctx
+            if settings.ollama_api_key:
+                kwargs["api_key"] = settings.ollama_api_key
+            elif settings.ollama_is_cloud:
+                raise LLMError("Ollama Cloud is not configured: OLLAMA_API_KEY is not set")
         elif PROVIDERS[provider]["env"] and not os.environ.get(PROVIDERS[provider]["env"]):
             raise LLMError(f"{PROVIDERS[provider]['label']} is not configured: {PROVIDERS[provider]['env']} is not set")
         if tools:
@@ -167,13 +171,21 @@ async def provider_status() -> dict[str, dict[str, Any]]:
     status: dict[str, dict[str, Any]] = {}
     for pid, meta in PROVIDERS.items():
         if pid == "ollama":
+            label = "Ollama Cloud" if settings.ollama_is_cloud else meta["label"]
+            if settings.ollama_is_cloud and not settings.ollama_api_key:
+                status[pid] = {"label": label, "available": False, "models": [], "detail": "OLLAMA_API_KEY not set"}
+                continue
             try:
-                async with httpx.AsyncClient(timeout=3) as client:
-                    r = await client.get(f"{settings.ollama_api_base}/api/tags")
+                async with httpx.AsyncClient(timeout=10 if settings.ollama_is_cloud else 3) as client:
+                    r = await client.get(f"{settings.ollama_api_base}/api/tags", headers=settings.ollama_headers)
+                if r.status_code in (401, 403):
+                    raise LLMError(f"HTTP {r.status_code}: check OLLAMA_API_KEY")
+                r.raise_for_status()
                 models = [m["name"] for m in r.json().get("models", [])]
-                status[pid] = {"label": meta["label"], "available": True, "models": models, "detail": settings.ollama_api_base}
+                status[pid] = {"label": label, "available": True, "models": models, "detail": settings.ollama_api_base}
             except Exception as e:
-                status[pid] = {"label": meta["label"], "available": False, "models": [], "detail": f"Ollama not reachable at {settings.ollama_api_base} ({type(e).__name__})"}
+                why = str(e) if isinstance(e, LLMError) else type(e).__name__
+                status[pid] = {"label": label, "available": False, "models": [], "detail": f"Ollama not reachable at {settings.ollama_api_base} ({why})"}
         else:
             has_key = bool(os.environ.get(meta["env"]))
             status[pid] = {"label": meta["label"], "available": has_key, "models": [], "detail": f"{meta['env']} {'set' if has_key else 'not set'}"}
@@ -190,5 +202,7 @@ def model_available(status: dict[str, dict[str, Any]], provider: str, model: str
         names = set(s["models"]) | {m.split(":")[0] + ":latest" for m in s["models"] if m.endswith(":latest")}
         wanted = model if ":" in model else f"{model}:latest"
         if wanted not in names and model not in names:
+            if get_settings().ollama_is_cloud:
+                return False, f"Model {model} is not offered by Ollama Cloud. Pick one listed at {get_settings().ollama_api_base}/api/tags"
             return False, f"Model {model} is not pulled. Run: ollama pull {model}"
     return True, "ready"

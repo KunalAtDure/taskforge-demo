@@ -1,0 +1,9 @@
+# Ollama Cloud model set (OLLAMA_API_BASE=https://ollama.com + OLLAMA_API_KEY). Six models from six families,
+# each checked on 2026-12-08 for tool calls and JSON replies. Cheaper models on advisory roles (QA, Security).
+agents:
+  - {id: analyst, name: Product Analyst, role: "Turns the GitHub issue into a structured, testable requirement and judges readiness", provider: ollama, model: "gpt-oss:120b"}
+  - {id: architect, name: Solution Architect, role: "Reads the codebase and produces the implementation plan", provider: ollama, model: "minimax-m3"}
+  - {id: developer, name: Developer, role: "Implements the plan in an isolated worktree with restricted repository tools", provider: ollama, model: "kimi-k2.7-code"}
+  - {id: qa, name: QA Engineer, role: "Runs the tests, maps them to acceptance criteria and reports defects", provider: ollama, model: "glm-5.3-flash"}
+  - {id: security, name: Security Reviewer, role: "Advisory review of the diff for unsafe code and convention breaks, beside deterministic scans", provider: ollama, model: "gemma4:31b"}
+  - {id: release, name: Release Manager, role: "Writes the pull request from verified evidence and opens it", provider: ollama, model: "deepseek-v4.1-flash"}
