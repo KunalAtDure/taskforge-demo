@@ -26,7 +26,8 @@ const ENV = [
   ['GITHUB_APP_ID + GITHUB_APP_PRIVATE_KEY_PATH', 'preferred: the factory’s own identity, 1-hour tokens'],
   ['GITHUB_TOKEN', 'alternative: fine-grained token (contents, issues, pull requests)'],
   ['TARGET_REPO_PATH', 'local clone of GITHUB_REPO (default: this repository)'],
-  ['OLLAMA_API_BASE', 'default http://localhost:11434'],
+  ['OLLAMA_API_BASE', 'default http://localhost:11434; https://ollama.com for Ollama Cloud'],
+  ['OLLAMA_API_KEY', 'only for Ollama Cloud'],
   ['ANTHROPIC_API_KEY · OPENAI_API_KEY · GEMINI_API_KEY', 'optional: only for agents assigned to those providers'],
 ];
 

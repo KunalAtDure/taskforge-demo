@@ -71,3 +71,17 @@ def test_board_requires_github_configuration(client, settings):
     settings.github_token = ""
     r = client.get("/api/board")
     assert r.status_code == 409 and "not configured" in r.json()["detail"]
+
+
+def test_timestamps_are_sent_in_utc(client):
+    # SQLite drops the time zone; without an explicit offset browsers read the time as local (timers off by hours)
+    from datetime import datetime
+
+    with session() as db:
+        run = Run(issue_number=7, issue_title="t", mode="live", state="planning", context={})
+        db.add(run)
+        db.commit()
+        run_id = run.id
+    started = client.get(f"/api/runs/{run_id}").json()["run"]["started_at"]
+    assert started.endswith("+00:00")
+    assert abs((datetime.fromisoformat(started) - datetime.now(datetime.fromisoformat(started).tzinfo)).total_seconds()) < 60

@@ -27,6 +27,20 @@ def git(cwd: Path, *args: str) -> str:
     return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True, env=env).stdout
 
 
+@pytest.fixture(autouse=True)
+def _no_developer_env(monkeypatch):
+    """LiteLLM loads the developer's .env into os.environ on import; keep it out of every test."""
+    for name in [*(f.upper() for f in config.Settings.model_fields), "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY"]:
+        monkeypatch.delenv(name, raising=False)
+    # get_settings() would also read the .env file itself: tests that do not build settings get the defaults.
+    defaults = config.Settings(_env_file=None)
+    monkeypatch.setattr(config, "get_settings", lambda: defaults)
+    for mod in ("app.models.db", "app.agents.registry", "app.agents.runtime", "app.services.llm", "app.orchestrator.engine", "app.api.routes"):
+        module = __import__(mod, fromlist=["x"])
+        if hasattr(module, "get_settings"):
+            monkeypatch.setattr(module, "get_settings", lambda: defaults)
+
+
 @pytest.fixture
 def settings(tmp_path, monkeypatch):
     """A repo clone with demo-app, a bare 'origin', and settings pointing at them."""

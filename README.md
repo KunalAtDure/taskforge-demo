@@ -9,21 +9,25 @@ isolated git worktree, real tests decide, and a real pull request waits for a hu
 | Part | What it is |
 | --- | --- |
 | `demo-app/` | **WorkBoard**, the small React app the agents modify. It has search; the demo issue adds priority filtering. |
-| `backend/` | FastAPI control plane: orchestrator, six agents, LiteLLM routing, restricted workspace, GitHub integration, SQLite. |
+| `backend/` | FastAPI control plane: orchestrator, six agents, LiteLLM routing (Ollama Cloud or local, Anthropic, OpenAI, Gemini), restricted workspace, GitHub integration, SQLite. |
 | `frontend/` | React UI: Overview, WorkBoard, **Factory Control Center**, Agent Registry, Execution History, GitHub Integration, Settings. |
 | `.github/workflows/` | Independent CI for every PR (`scope-guard`, `workboard-checks`, `acceptance`), issue sync on merge, TaskForge's own CI. |
 | `docs/` | [Architecture and diagrams](docs/architecture.md) · [Live demo runbook](docs/demo-runbook.md) |
 
 ## The six agents
 
-| Agent | Default model (Ollama) | Responsibility | Output |
-| --- | --- | --- | --- |
-| Product Analyst | `llama3.1:8b` | Turns the issue into testable criteria; judges readiness | `RequirementSummary` |
-| Solution Architect | `qwen2.5:14b` | Reads the codebase with read-only tools; plans | `ImplementationPlan` |
-| Developer | `qwen2.5-coder:14b` | Edits code with restricted tools in a worktree; runs checks | `DeveloperResult` |
-| QA Engineer | `mistral-nemo:12b` | Runs unit, acceptance, type and lint checks; maps them to criteria | `QAReport` |
-| Security Reviewer | `gemma3:12b` | Deterministic scan + advisory review of the diff | `SecurityReview` |
-| Release Manager | `llama3.2:3b` | Writes the PR from verified evidence | `ReleaseNotes` |
+| Agent | Ollama Cloud (`agents.cloud.yaml`, used for the demo) | Local Ollama (`agents.yaml`) | Responsibility | Output |
+| --- | --- | --- | --- | --- |
+| Product Analyst | `gpt-oss:120b` | `llama3.1:8b` | Turns the issue into testable criteria; judges readiness | `RequirementSummary` |
+| Solution Architect | `minimax-m3` | `qwen2.5:14b` | Reads the codebase with read-only tools; plans | `ImplementationPlan` |
+| Developer | `kimi-k2.7-code` | `qwen2.5-coder:14b` | Edits code with restricted tools in a worktree; runs checks | `DeveloperResult` |
+| QA Engineer | `glm-5.3-flash` | `mistral-nemo:12b` | Runs unit, acceptance, type and lint checks; maps them to criteria | `QAReport` |
+| Security Reviewer | `gemma4:31b` | `gemma3:12b` | Deterministic scan + advisory review of the diff | `SecurityReview` |
+| Release Manager | `deepseek-v4.1-flash` | `llama3.2:3b` | Writes the PR from verified evidence | `ReleaseNotes` |
+
+Both sets use six models from six different families. The cloud set puts the strongest (and dearest) model on
+the Developer, whose work decides the run, and cheap models on QA and Security, whose LLM reviews are advisory:
+the real checks and the deterministic scan gate the PR. A third set, `agents.light.yaml`, runs locally on 16 GB.
 
 Change any assignment in the Agent Registry (Ollama, Anthropic, OpenAI or Gemini). A missing model is shown as
 unavailable and the run refuses to start: there is no silent fallback. The model reported by the provider
@@ -31,16 +35,38 @@ is recorded for every execution.
 
 ## Quick start
 
-Requirements: git, Node.js 22, Python 3.12, [Ollama](https://ollama.com), a GitHub repository you control.
+Requirements: git, Node.js 22 (20.19+ also works), Python 3.12, a GitHub repository you control, and models from
+**either** an [Ollama Cloud](https://ollama.com/pricing) API key **or** a local [Ollama](https://ollama.com)
+(macOS 14+ on Macs; about 35 GB of models).
 
 ```sh
-scripts/setup.sh            # installs everything, runs WorkBoard's checks, pulls the models
+scripts/setup.sh            # installs everything, runs WorkBoard's checks, pulls local models if Ollama is installed
                             # (--light pulls a smaller set for 16 GB machines)
-# edit .env (created from .env.example): GITHUB_REPO + GitHub App or token
+# edit .env (created from .env.example): GITHUB_REPO + GitHub App or token, and the models (below)
 scripts/dev.sh              # backend :8000 + UI :5173
 ```
 
 Open http://127.0.0.1:5173 → **Settings** shows exactly what is missing.
+If those ports are taken: `TASKFORGE_API_PORT=8765 TASKFORGE_UI_PORT=5180 scripts/dev.sh`.
+
+### Models
+
+**Ollama Cloud** (no download, needs internet). Create a key at ollama.com/settings/keys, then in `.env`:
+
+```sh
+OLLAMA_API_BASE=https://ollama.com
+OLLAMA_API_KEY=...                      # sent only to Ollama; never reaches agents, the workspace or the browser
+AGENTS_CONFIG_PATH=backend/agents.cloud.yaml
+```
+
+Cloud usage is billed per token at each model's rate (paid plans include monthly credit). A full run costs
+cents to about a dollar; the per-run token budget (`RUN_TOKEN_BUDGET`) caps it. Ollama retires cloud models from
+time to time: Settings marks a retired model unavailable, and the run refuses to start until you pick another.
+
+**Local Ollama**: install Ollama, run `scripts/setup.sh` (or `--light`), keep the default `OLLAMA_API_BASE`.
+
+The registry is seeded from `AGENTS_CONFIG_PATH` only when the database is created; after changing it, either
+reassign models in the Agent Registry or delete `backend/.data/taskforge.db`.
 
 ### GitHub setup (15 minutes)
 
@@ -58,10 +84,13 @@ Open http://127.0.0.1:5173 → **Settings** shows exactly what is missing.
 
 ### Hardware and timing
 
-The default set needs about 35 GB of disk and runs best with 32 GB of RAM or a GPU; Ollama loads one
-model at a time. On a 16 GB laptop use `AGENTS_CONFIG_PATH=backend/agents.light.yaml` (all 8B or smaller), then
-delete `backend/.data/taskforge.db` so the registry is re-seeded. Expect a full run to take a few minutes;
+With Ollama Cloud any laptop that runs Node and Python is enough. The local default set needs about 35 GB of
+disk and runs best with 32 GB of RAM or a GPU; Ollama loads one model at a time. On a 16 GB laptop use
+`AGENTS_CONFIG_PATH=backend/agents.light.yaml` (all 8B or smaller). Expect a full run to take a few minutes;
 the runbook starts it at the beginning of the talk.
+
+To compare models on the real task without touching GitHub, run the bake-off (real models, worktree and checks;
+GitHub faked; each run in a temporary repo): `cd backend && .venv/bin/python scripts/bakeoff.py --developer kimi-k2.7-code minimax-m3`.
 
 ## How a run works
 
@@ -85,7 +114,7 @@ Limits: run timeout, per-run token budget, step limits, cancellation, one run at
 ## Tests
 
 ```sh
-cd backend && .venv/bin/python -m pytest -q     # 46 tests
+cd backend && .venv/bin/python -m pytest -q     # 50 tests
 cd demo-app && npm test && npm run typecheck && npm run lint
 cd frontend && npm run build
 ```
@@ -95,14 +124,18 @@ real failed acceptance test fixed on attempt 2, and a push to a local remote; on
 scripted and GitHub is faked. Other tests cover the attempt limit (no PR), refused protected-path writes,
 analyst escalation, model failures reported rather than swapped, cancellation, simulation labelling, the
 GitHub App token flow, label policy, the workspace sandbox and the real LiteLLM → Ollama request path against a
-local fake Ollama server.
+local fake Ollama server, including the Ollama Cloud key (sent on every call, never sent to a local Ollama, a
+wrong key reported as such).
 
 ## Troubleshooting
 
 | Symptom | Fix |
 | --- | --- |
-| Agent shows "model unavailable" | `ollama pull <model>`, or change the model in the Agent Registry |
-| "Ollama not reachable" | `ollama serve`; check `OLLAMA_API_BASE` |
+| Agent shows "model unavailable" | Local: `ollama pull <model>`. Cloud: the model was retired or is not on your plan; pick another in the Agent Registry |
+| "Ollama not reachable" | Local: `ollama serve`; check `OLLAMA_API_BASE`. Cloud: check the network |
+| Ollama Cloud "HTTP 401: check OLLAMA_API_KEY" | Key missing, mistyped or revoked; restart the backend after editing `.env` |
+| `brew install ollama` fails on macOS 13 | Current Ollama builds need macOS 14+; use Ollama Cloud |
+| UI does not start, Vite errors on Node 18 | Use Node 20.19+ or 22 (`nvm use 20.19.5`) |
 | Run refuses to start: "not eligible" | Add the `factory:ready` label to the issue |
 | Run refuses: "npm ci in demo-app/ first" | `cd demo-app && npm ci` |
 | Developer stops with "step limit" | Use a stronger coding model for the Developer, or raise `DEVELOPER_MAX_STEPS` |

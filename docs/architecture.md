@@ -31,7 +31,7 @@ flowchart TB
     end
 
     subgraph M["Model providers"]
-        OL["Ollama (local)"]
+        OL["Ollama Cloud (demo)<br/>or local Ollama"]
         CL["Anthropic · OpenAI · Gemini<br/>(optional)"]
     end
 
@@ -113,17 +113,37 @@ both are read-only on the worktree.
 | Agents touch only the target app | `Workspace.resolve`: paths resolved inside `<worktree>/demo-app`; absolute paths, `..` and symlink escapes refused |
 | Verification policy is not editable by agents | `acceptance/`, `package*.json`, `tsconfig.json`, `vite.config.ts`, `eslint.config.js`, `AGENTS.md` are read-only in the workspace; CI `scope-guard` (rules read from the base branch) fails any factory PR that touches them or anything outside `demo-app/`; the GitHub App has no Workflows permission |
 | No arbitrary commands | Four fixed argv vectors (`npm test`, `vitest run acceptance/<file>`, `npm run typecheck`, `npm run lint`), no shell, timeout, output truncated |
-| No secrets in the workspace | Commands run with `PATH`, `HOME`, `CI` only; tokens never reach agents or the browser |
+| No secrets in the workspace | Commands run with `PATH`, `HOME`, `CI` only; tokens (GitHub, `OLLAMA_API_KEY`, provider keys) never reach agents or the browser. The Ollama key goes only to `OLLAMA_API_BASE`, as a Bearer header, from the backend |
 | Untrusted issue text | Wrapped in `<untrusted_issue>` with explicit instructions; only `factory:ready` issues run; issue text cannot add tools or permissions |
 | Main is never modified | Worktree + `factory/*` branch; the orchestrator commits only `demo-app/` |
 | Agents cannot approve or merge | No code path exists; branch protection requires the checks and a human approval; the GitHub App identity differs from the reviewer's |
 | Bounded execution | Fix-attempt limit, run timeout, per-run token budget, developer/architect step limits, cancellation, escalation to `requires_human` with an issue comment |
 | Honest reporting | No model fallback; the model reported by the provider is recorded per execution; simulation mode is flagged on every event and execution |
 
+## Model providers
+
+Each agent is assigned one provider and model in the registry (seeded from `AGENTS_CONFIG_PATH`). Ollama is
+reached at `OLLAMA_API_BASE`: a local server, or Ollama Cloud (`https://ollama.com`) with `OLLAMA_API_KEY`.
+Readiness lists the models the server offers (`/api/tags`) and refuses a run if any assigned model is missing.
+
+| Set | File | Used for |
+| --- | --- | --- |
+| Ollama Cloud | `backend/agents.cloud.yaml` | The demo: six models from six families; strongest on the Developer, cheap on the advisory reviews |
+| Local default | `backend/agents.yaml` | 32 GB machines or a GPU; about 35 GB of models |
+| Local light | `backend/agents.light.yaml` | 16 GB machines; all 8B or smaller |
+
+`backend/scripts/bakeoff.py` compares models on the real task: the real orchestrator, models, worktree and
+checks, with GitHub faked and every run in a temporary repository.
+
 ## Known risks
 
-- **Local model quality.** 7B to 14B models can stall in tool loops or ignore exact UI text. Mitigations: clear
-  acceptance criteria with exact strings, human-written acceptance tests, the bounded fix loop, and the
-  lighter/heavier model sets. Rehearse with the exact hardware and models used on stage.
-- **Latency.** A full run with 14B models takes minutes. Start the run early in the talk (see the runbook).
+- **Model quality.** Small local models (7B to 14B) can stall in tool loops or ignore exact UI text; cloud models
+  are larger but still not guaranteed. Mitigations: clear acceptance criteria with exact strings, human-written
+  acceptance tests, the bounded fix loop, the bake-off, and rehearsing with the exact models used on stage.
+- **Network dependence (cloud).** With Ollama Cloud every agent call needs internet and depends on Ollama's
+  service, plan credit and rate limits (3 concurrent requests on Pay as you go and Pro; QA and Security use 2).
+  Fallbacks: simulation mode (clearly labelled) and the recording.
+- **Model retirement (cloud).** Ollama retires cloud models; readiness shows them unavailable and the run refuses to
+  start rather than substituting another model.
+- **Latency.** A full run takes minutes. Start the run early in the talk (see the runbook).
 - **One run at a time.** The POC refuses a second concurrent run by design.

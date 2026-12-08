@@ -39,7 +39,12 @@ function TaskCard({ task, onOpen }: { task: Task; onOpen: () => void }) {
 }
 
 export function BoardPage() {
-  const { data, error, loading, reload } = useApi(api.board, []);
+  const { data, error, loading, reload, setData } = useApi(api.board, []);
+  // GitHub's issue list lags a few seconds behind a create: show the new task at once, then re-sync.
+  const addCreated = (task: Task) => {
+    setData((d) => (d ? { ...d, tasks: [task, ...d.tasks.filter((t) => t.number !== task.number)] } : d));
+    setTimeout(reload, 4000);
+  };
   const [query, setQuery] = useState('');
   const [priorities, setPriorities] = useState<Priority[]>([]);
   const [open, setOpen] = useState<number | null>(null);
@@ -99,12 +104,12 @@ export function BoardPage() {
         </>
       )}
       <TaskPanel number={open} onClose={() => setOpen(null)} onSaved={reload} />
-      <CreateTask open={creating} onOpenChange={setCreating} onCreated={() => { setCreating(false); reload(); }} />
+      <CreateTask open={creating} onOpenChange={setCreating} onCreated={(task) => { setCreating(false); addCreated(task); }} />
     </div>
   );
 }
 
-function CreateTask({ open, onOpenChange, onCreated }: { open: boolean; onOpenChange: (o: boolean) => void; onCreated: () => void }) {
+function CreateTask({ open, onOpenChange, onCreated }: { open: boolean; onOpenChange: (o: boolean) => void; onCreated: (task: Task) => void }) {
   const [form, setForm] = useState({ title: '', description: '', priority: 'medium' as Priority, owner: '', due_date: '', criteria: '' });
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -112,9 +117,9 @@ function CreateTask({ open, onOpenChange, onCreated }: { open: boolean; onOpenCh
     setSaving(true);
     setError(null);
     try {
-      await api.createTask({ title: form.title, description: form.description, priority: form.priority, owner: form.owner, due_date: form.due_date, acceptance_criteria: form.criteria.split('\n').filter((l) => l.trim()) });
+      const task = await api.createTask({ title: form.title, description: form.description, priority: form.priority, owner: form.owner, due_date: form.due_date, acceptance_criteria: form.criteria.split('\n').filter((l) => l.trim()) });
       setForm({ title: '', description: '', priority: 'medium', owner: '', due_date: '', criteria: '' });
-      onCreated();
+      onCreated(task);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
