@@ -255,6 +255,39 @@ def list_runs(limit: int = Query(50, le=200)) -> dict[str, Any]:
         return {"runs": [_run_summary(r) for r in runs]}
 
 
+# A run ends when its pull request opens; what the human did with it lives on GitHub.
+# Cached briefly so the History page's polling does not hit the GitHub API on every refresh.
+_PR_STATE_TTL = 15.0
+_pr_state_cache: dict[int, tuple[float, str]] = {}
+
+
+def _pr_state(pull: dict[str, Any]) -> str:
+    if pull.get("merged_at") or pull.get("merged"):
+        return "merged"
+    return "closed" if pull.get("state") == "closed" else "open"
+
+
+@router.get("/runs/pull-requests")
+async def run_pull_requests() -> dict[str, Any]:
+    """Live state (open, merged, closed) of the pull requests that live runs opened."""
+    if not get_settings().github_configured:
+        return {"pull_requests": {}}
+    with session() as db:
+        numbers = sorted({r.pr_number for r in db.query(Run).filter(Run.mode == "live", Run.pr_number.isnot(None)).all()})
+    loop = asyncio.get_running_loop()
+    now = loop.time()
+    stale = [n for n in numbers if n not in _pr_state_cache or now - _pr_state_cache[n][0] > _PR_STATE_TTL]
+
+    async def fetch(n: int) -> None:
+        try:
+            _pr_state_cache[n] = (now, _pr_state(await github().get_pull(n)))
+        except GitHubError:
+            pass  # unknown: the UI falls back to the run's own state
+
+    await asyncio.gather(*(fetch(n) for n in stale))
+    return {"pull_requests": {str(n): _pr_state_cache[n][1] for n in numbers if n in _pr_state_cache}}
+
+
 @router.get("/runs/{run_id}")
 def get_run(run_id: int) -> dict[str, Any]:
     with session() as db:

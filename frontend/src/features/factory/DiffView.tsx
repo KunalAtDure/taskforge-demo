@@ -4,7 +4,7 @@ export function DiffView({ diff }: { diff: string }) {
   if (!diff.trim()) return <p className="p-6 text-center text-[13px] text-ink-faint">No changes yet.</p>;
   const lines = diff.split('\n');
   return (
-    <div className="overflow-x-auto rounded-xl border border-line bg-white">
+    <div className="max-h-[640px] overflow-auto rounded-xl border border-line bg-white">
       {lines.map((line, i) => {
         if (line.startsWith('diff --git')) {
           const file = line.split(' b/')[1] ?? line;

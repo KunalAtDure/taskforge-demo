@@ -1,6 +1,6 @@
 import { ClipboardList, CodeXml, DraftingCompass, FlaskConical, GitPullRequest, ShieldCheck, type LucideIcon } from 'lucide-react';
 import type { Tone } from '@/components/ui/badge';
-import type { Execution, RunState } from '@/services/types';
+import type { Execution, PrState, RunState, RunSummary } from '@/services/types';
 
 export const AGENT_META: Record<string, { icon: LucideIcon; tone: Tone; color: string; soft: string; short: string }> = {
   analyst: { icon: ClipboardList, tone: 'blue', color: '#2563eb', soft: '#e8f0fe', short: 'Requirements' },
@@ -30,6 +30,15 @@ export const RUN_STATE_LABEL: Record<RunState, string> = {
   implementing: 'Implementing', verifying: 'Verifying', fixing: 'Fix loop', releasing: 'Releasing',
   pr_created: 'PR awaiting human review', failed: 'Failed', requires_human: 'Requires human input', cancelled: 'Cancelled',
 };
+
+/** A run's status for display: once its PR is merged or closed on GitHub, say so instead of "awaiting review". */
+export function runStatus(run: Pick<RunSummary, 'state' | 'pr_number'>, prStates?: Record<string, PrState> | null): { label: string; tone: Tone } {
+  const pr = run.state === 'pr_created' && run.pr_number ? prStates?.[String(run.pr_number)] : undefined;
+  if (pr === 'merged') return { label: 'PR merged', tone: 'violet' };
+  if (pr === 'closed') return { label: 'PR closed without merging', tone: 'neutral' };
+  const tone: Tone = run.state === 'pr_created' ? 'green' : run.state === 'failed' ? 'red' : run.state === 'requires_human' || run.state === 'cancelled' ? 'amber' : 'blue';
+  return { label: RUN_STATE_LABEL[run.state], tone };
+}
 
 export const ACTIVE_STATES: RunState[] = ['queued', 'preparing', 'analysing', 'planning', 'implementing', 'verifying', 'fixing', 'releasing'];
 

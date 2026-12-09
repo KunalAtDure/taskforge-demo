@@ -165,6 +165,9 @@ class FakeGitHub:
         self.pulls.append(pr)
         return pr
 
+    async def get_pull(self, n):
+        return next(p for p in self.pulls if p["number"] == n)
+
 
 def priority_issue(number: int = 7) -> dict[str, Any]:
     from app.services.board import build_body

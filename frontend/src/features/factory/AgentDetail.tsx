@@ -7,7 +7,7 @@ import type { Agent, RunDetail } from '@/services/types';
 import { AGENT_META, PROVIDER_LABEL } from './agentMeta';
 
 function Json({ value }: { value: unknown }) {
-  return <pre className="max-h-80 overflow-auto rounded-lg bg-[#0f1b2d] p-3 text-[11.5px] leading-relaxed text-[#d6e2f0]">{JSON.stringify(value, null, 2)}</pre>;
+  return <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-[#0f1b2d] p-3 text-[11.5px] leading-relaxed text-[#d6e2f0]">{JSON.stringify(value, null, 2)}</pre>;
 }
 
 export function AgentDetail({ agent, detail, open, onOpenChange }: { agent: Agent | null; detail: RunDetail | null; open: boolean; onOpenChange: (o: boolean) => void }) {
@@ -28,9 +28,9 @@ export function AgentDetail({ agent, detail, open, onOpenChange }: { agent: Agen
       description={agent.role}
     >
       <div className="space-y-6 p-6">
-        <div className="grid grid-cols-2 gap-3 text-[13px] md:grid-cols-4">
-          <div className="rounded-xl border border-line p-3"><div className="text-ink-faint">Configured model</div><div className="mt-0.5 font-mono text-[12px]">{PROVIDER_LABEL[agent.provider]} · {agent.model}</div></div>
-          <div className="rounded-xl border border-line p-3"><div className="text-ink-faint">Reported by provider</div><div className="mt-0.5 font-mono text-[12px]">{ex?.simulated ? 'none (simulated)' : ex?.models_called?.join(', ') || '–'}</div></div>
+        <div className="grid grid-cols-2 gap-3 text-[13px]">
+          <div className="rounded-xl border border-line p-3"><div className="text-ink-faint">Configured model</div><div className="mt-0.5 break-all font-mono text-[12px]">{PROVIDER_LABEL[agent.provider]} · {agent.model}</div></div>
+          <div className="rounded-xl border border-line p-3"><div className="text-ink-faint">Reported by provider</div><div className="mt-0.5 break-all font-mono text-[12px]">{ex?.simulated ? 'none (simulated)' : ex?.models_called?.join(', ') || '–'}</div></div>
           <div className="rounded-xl border border-line p-3"><div className="text-ink-faint">Tokens · calls</div><div className="mt-0.5">{formatTokens((ex?.prompt_tokens ?? 0) + (ex?.completion_tokens ?? 0))} · {ex?.llm_calls ?? 0}</div></div>
           <div className="rounded-xl border border-line p-3"><div className="text-ink-faint">Duration · cost</div><div className="mt-0.5">{formatDuration(secondsBetween(ex?.started_at, ex?.finished_at))} · {formatCost(ex?.cost, ex?.provider)}</div></div>
         </div>
@@ -69,7 +69,7 @@ export function AgentDetail({ agent, detail, open, onOpenChange }: { agent: Agen
                           <span className="truncate font-mono text-ink-faint">{String(t.args.path ?? t.args.command ?? t.args.pattern ?? '')}</span>
                           <span className="ml-auto text-[11px] text-ink-faint">{timeOf(t.ts)} · {t.duration_ms}ms</span>
                         </summary>
-                        <pre className="mt-2 max-h-56 overflow-auto rounded-lg bg-canvas p-2 text-[11.5px] text-ink-soft">{t.result}</pre>
+                        <pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-canvas p-2 text-[11.5px] text-ink-soft">{t.result}</pre>
                       </details>
                     </li>
                   ))}

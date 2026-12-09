@@ -85,3 +85,31 @@ def test_timestamps_are_sent_in_utc(client):
     started = client.get(f"/api/runs/{run_id}").json()["run"]["started_at"]
     assert started.endswith("+00:00")
     assert abs((datetime.fromisoformat(started) - datetime.now(datetime.fromisoformat(started).tzinfo)).total_seconds()) < 60
+
+
+def test_run_pull_requests_report_what_the_human_did(client, monkeypatch):
+    # The run stops at "PR awaiting human review"; the page must not keep saying so after a merge or close
+    monkeypatch.setattr(routes, "_pr_state_cache", {})
+    gh = routes._orchestrator.github
+    gh.pulls = [
+        {"number": 100, "state": "open", "merged_at": None},
+        {"number": 101, "state": "closed", "merged_at": "2026-12-09T10:00:00Z"},
+        {"number": 102, "state": "closed", "merged_at": None},
+    ]
+    with session() as db:
+        for n in (100, 101, 102, 999):  # 999: GitHub does not know it
+            db.add(Run(issue_number=7, issue_title="t", mode="live", state="pr_created", pr_number=n, context={}))
+        db.add(Run(issue_number=7, issue_title="t", mode="simulation", state="pr_created", pr_number=500, context={}))
+        db.commit()
+
+    async def get_pull(n):
+        if n == 999:
+            from app.integrations.github import GitHubError
+
+            raise GitHubError("Not Found", 404)
+        return next(p for p in gh.pulls if p["number"] == n)
+
+    monkeypatch.setattr(gh, "get_pull", get_pull)
+    r = client.get("/api/runs/pull-requests")
+    assert r.status_code == 200
+    assert r.json()["pull_requests"] == {"100": "open", "101": "merged", "102": "closed"}

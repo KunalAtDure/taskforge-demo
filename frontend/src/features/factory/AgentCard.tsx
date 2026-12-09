@@ -57,7 +57,7 @@ export function AgentCard({ agent, state, executions, onClick, compact, showAvai
           <Icon size={18} />
         </div>
         <div className="min-w-0 flex-1">
-          <div className="text-[14px] font-semibold leading-tight text-ink">{agent.name}</div>
+          <div className="line-clamp-2 text-[14px] font-semibold leading-tight text-ink" title={agent.name}>{agent.name}</div>
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
             <span className="text-[11.5px] text-ink-faint">{meta.short}</span>
             <Badge tone={style.tone}>{style.label}</Badge>
@@ -66,8 +66,8 @@ export function AgentCard({ agent, state, executions, onClick, compact, showAvai
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-1.5">
-        <span className="inline-flex items-center gap-1 rounded-md border border-line bg-canvas px-1.5 py-0.5 font-mono text-[11px] text-ink-soft" title="Configured provider and model">
-          <Cpu size={11} /> {PROVIDER_LABEL[agent.provider] ?? agent.provider} · {agent.model}
+        <span className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-md border border-line bg-canvas px-1.5 py-0.5 font-mono text-[11px] text-ink-soft" title={`${PROVIDER_LABEL[agent.provider] ?? agent.provider} · ${agent.model}`}>
+          <Cpu size={11} className="shrink-0" /> <span className="truncate">{agent.model}</span>
         </span>
         {simulated && <Badge tone="amber">simulated · no model called</Badge>}
         {!simulated && called && <span className="text-[10.5px] text-success" title="Model reported by the provider">✓ called</span>}
@@ -88,7 +88,7 @@ export function AgentCard({ agent, state, executions, onClick, compact, showAvai
         />
       </div>
 
-      <div className="mt-2.5 flex items-center justify-between text-[11.5px] text-ink-faint">
+      <div className="mt-2.5 flex items-center justify-between gap-2 whitespace-nowrap text-[11.5px] text-ink-faint">
         <span className="inline-flex items-center gap-1"><Clock size={11} /> {executions.length ? formatDuration(seconds) : '–'}</span>
         <span>{formatTokens(tokens)} tok</span>
         {executions.length > 1 && <span className="inline-flex items-center gap-1 text-amber"><RotateCcw size={11} /> ×{executions.length}</span>}

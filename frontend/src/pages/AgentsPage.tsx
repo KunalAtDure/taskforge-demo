@@ -7,7 +7,7 @@ import { ErrorNote, PageHeader, Spinner } from '@/components/ui/feedback';
 import { Field, Input, Select } from '@/components/ui/form';
 import { AGENT_META, PROVIDER_LABEL } from '@/features/factory/agentMeta';
 import { useApi } from '@/hooks/useApi';
-import { formatTokens } from '@/lib/utils';
+import { formatDuration, formatTokens } from '@/lib/utils';
 import { api } from '@/services/api';
 import type { Agent, ProviderStatus } from '@/services/types';
 
@@ -45,16 +45,16 @@ function AgentRow({ agent, providers, onSaved }: { agent: Agent; providers: Reco
         </label>
       </div>
 
-      <div className="mt-4 grid gap-4 md:grid-cols-[1.4fr_1fr]">
+      <div className="mt-4 space-y-3">
         <div className="rounded-xl border border-line p-3">
           {!editing ? (
             <div className="flex items-center justify-between gap-3">
-              <div>
+              <div className="min-w-0">
                 <div className="text-[12px] text-ink-faint">Model assignment</div>
-                <div className="mt-0.5 flex items-center gap-2 font-mono text-[13px]"><Cpu size={14} className="text-ink-faint" />{PROVIDER_LABEL[agent.provider]} · {agent.model}</div>
+                <div className="mt-0.5 flex min-w-0 items-center gap-2 font-mono text-[13px]"><Cpu size={14} className="shrink-0 text-ink-faint" /><span className="truncate" title={`${PROVIDER_LABEL[agent.provider]} · ${agent.model}`}>{PROVIDER_LABEL[agent.provider]} · {agent.model}</span></div>
                 <div className={`mt-1 text-[12px] ${agent.available ? 'text-success' : 'text-danger'}`}>{agent.available ? 'Available' : agent.availability_detail}</div>
               </div>
-              <Button variant="secondary" size="sm" onClick={() => setEditing(true)}><Pencil size={13} /> Change</Button>
+              <Button variant="secondary" size="sm" className="shrink-0" onClick={() => setEditing(true)}><Pencil size={13} /> Change</Button>
             </div>
           ) : (
             <div className="grid grid-cols-[140px_1fr_auto] items-end gap-2">
@@ -75,10 +75,16 @@ function AgentRow({ agent, providers, onSaved }: { agent: Agent; providers: Reco
           )}
           {error && <ErrorNote className="mt-2">{error}</ErrorNote>}
         </div>
-        <div className="grid grid-cols-3 gap-2 text-center">
-          <div className="rounded-xl bg-canvas p-2"><div className="text-[18px] font-semibold">{agent.stats.executions}</div><div className="text-[11.5px] text-ink-faint">executions</div></div>
-          <div className="rounded-xl bg-canvas p-2"><div className="text-[18px] font-semibold">{agent.stats.avg_seconds}s</div><div className="text-[11.5px] text-ink-faint">avg time</div></div>
-          <div className="rounded-xl bg-canvas p-2"><div className="text-[18px] font-semibold">{formatTokens(agent.stats.tokens)}</div><div className="text-[11.5px] text-ink-faint">tokens</div></div>
+        <div className="grid grid-cols-3 gap-2">
+          {[
+            [String(agent.stats.executions), agent.stats.executions === 1 ? 'execution' : 'executions'],
+            [agent.stats.executions ? formatDuration(agent.stats.avg_seconds) : '–', 'avg. time'],
+            [formatTokens(agent.stats.tokens), 'tokens'],
+          ].map(([value, label]) => (
+            <div key={label} className="flex min-w-0 items-baseline gap-1.5 rounded-xl bg-canvas px-3 py-2">
+              <span className="text-[16px] font-semibold">{value}</span><span className="truncate text-[12px] text-ink-faint">{label}</span>
+            </div>
+          ))}
         </div>
       </div>
       <details className="mt-3">
