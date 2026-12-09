@@ -55,6 +55,8 @@ class Run(Base):
     __tablename__ = "runs"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # Which application (see app.projects): runs in different projects work in different repositories.
+    project: Mapped[str] = mapped_column(String(40), default="workboard", server_default="workboard")
     issue_number: Mapped[int] = mapped_column(Integer)
     issue_title: Mapped[str] = mapped_column(String(300), default="")
     mode: Mapped[str] = mapped_column(String(20))  # live | simulation
@@ -140,7 +142,18 @@ def init_db(url: str | None = None) -> None:
     global _engine, _SessionLocal
     _engine = create_engine(url or get_settings().db_url, connect_args={"check_same_thread": False})
     Base.metadata.create_all(_engine)
+    _add_missing_columns(_engine)
     _SessionLocal = sessionmaker(bind=_engine, expire_on_commit=False)
+
+
+def _add_missing_columns(engine) -> None:
+    """create_all does not alter existing tables: add columns introduced after a database was created."""
+    from sqlalchemy import inspect, text
+
+    existing = {c["name"] for c in inspect(engine).get_columns("runs")}
+    if "project" not in existing:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE runs ADD COLUMN project VARCHAR(40) NOT NULL DEFAULT 'workboard'"))
 
 
 def session():

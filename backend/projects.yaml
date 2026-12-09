@@ -1,0 +1,15 @@
+# Applications the factory builds, each in its own repository. Enable with PROJECTS_CONFIG_PATH=backend/projects.yaml.
+# The first (workboard) keeps GITHUB_REPO, TARGET_REPO_PATH and TARGET_APP_DIR from the environment.
+# The GitHub App must be installed on every repository listed here.
+projects:
+  - id: workboard
+    name: WorkBoard
+    description: Team task board
+    app_url: https://kunalatdure.github.io/taskforge-demo/
+  - id: onboarding
+    name: Onboarding wizard
+    description: Three-step registration wizard
+    repo: KunalAtDure/onboarding-wizard
+    path: ../onboarding-wizard   # local clone, relative to this repository's root
+    app_dir: app
+    app_url: https://kunalatdure.github.io/onboarding-wizard/

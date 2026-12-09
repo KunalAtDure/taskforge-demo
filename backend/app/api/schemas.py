@@ -34,3 +34,4 @@ class AgentUpdate(BaseModel):
 
 class RunStart(BaseModel):
     issue_number: int = Field(gt=0)
+    project: str | None = None  # default: the primary project (WorkBoard)

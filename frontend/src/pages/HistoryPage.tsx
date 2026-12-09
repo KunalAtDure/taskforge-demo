@@ -11,6 +11,9 @@ import { api } from '@/services/api';
 export function HistoryPage() {
   const { data, error, loading } = useApi(api.runs, [], 8000);
   const { data: prs } = useApi(api.runPullRequests, [], 15000);
+  const { data: projectsData } = useApi(api.projects, []);
+  const names = Object.fromEntries((projectsData?.projects ?? []).map((p) => [p.id, p.name]));
+  const multi = (projectsData?.projects.length ?? 0) > 1;
   const navigate = useNavigate();
   return (
     <div>
@@ -24,15 +27,16 @@ export function HistoryPage() {
           <table className="w-full text-[13px]">
             <thead>
               <tr className="border-b border-line text-left text-[12px] text-ink-faint">
-                {['Run', 'Issue', 'Mode', 'Status', 'Fixes', 'Tokens', 'Duration', 'Pull request', 'Started'].map((h) => <th key={h} className="whitespace-nowrap px-4 py-3 font-medium">{h}</th>)}
+                {['Run', ...(multi ? ['Application'] : []), 'Issue', 'Mode', 'Status', 'Fixes', 'Tokens', 'Duration', 'Pull request', 'Started'].map((h) => <th key={h} className="whitespace-nowrap px-4 py-3 font-medium">{h}</th>)}
               </tr>
             </thead>
             <tbody>
               {data.runs.map((r) => {
                 const status = runStatus(r, prs?.pull_requests);
                 return (
-                <tr key={r.id} onClick={() => navigate(`/factory/${r.id}`)} className="cursor-pointer border-b border-line last:border-0 hover:bg-canvas">
+                <tr key={r.id} onClick={() => navigate(`/factory/${r.id}?project=${r.project}`)} className="cursor-pointer border-b border-line last:border-0 hover:bg-canvas">
                   <td className="px-4 py-3 font-mono">#{r.id}</td>
+                  {multi && <td className="whitespace-nowrap px-4 py-3 font-medium">{names[r.project] ?? r.project}</td>}
                   <td className="min-w-[220px] px-4 py-3"><span className="line-clamp-2">#{r.issue_number} {r.issue_title}</span></td>
                   <td className="px-4 py-3">{r.mode === 'simulation' ? <Badge tone="amber">simulation</Badge> : <Badge tone="green">live</Badge>}</td>
                   <td className="px-4 py-3"><Badge tone={status.tone}>{status.label}</Badge></td>

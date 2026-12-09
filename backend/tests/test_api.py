@@ -112,4 +112,4 @@ def test_run_pull_requests_report_what_the_human_did(client, monkeypatch):
     monkeypatch.setattr(gh, "get_pull", get_pull)
     r = client.get("/api/runs/pull-requests")
     assert r.status_code == 200
-    assert r.json()["pull_requests"] == {"100": "open", "101": "merged", "102": "closed"}
+    assert r.json()["pull_requests"] == {"workboard:100": "open", "workboard:101": "merged", "workboard:102": "closed"}

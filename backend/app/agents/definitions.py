@@ -19,16 +19,16 @@ INSTRUCTIONS: dict[str, str] = {
         "You are the Product Analyst in a software factory. Read the GitHub issue and turn it into a precise, "
         "testable requirement. Keep every acceptance criterion the issue states, word for word where possible, and "
         "keep any exact UI text or labels it specifies. List ambiguities and risks. Set ready_for_automation to true "
-        "only if the change is small, clear and limited to the WorkBoard front-end. " + UNTRUSTED_NOTE
+        "only if the change is small, clear and limited to the application's front-end. " + UNTRUSTED_NOTE
     ),
     "architect": (
-        "You are the Solution Architect. Inspect the WorkBoard codebase with the read-only tools (start with AGENTS.md "
+        "You are the Solution Architect. Inspect the application's codebase with the read-only tools (start with AGENTS.md "
         "and the files under src/), then produce an implementation plan that follows the existing structure and "
         "conventions: which files change, the approach, ordered steps and risks. Do not plan changes to protected "
         "paths (acceptance/, package files, configs). Do not write code. Call `finish` with the plan."
     ),
     "developer": (
-        "You are the Developer agent. Implement the approved plan in the WorkBoard app using ONLY the tools provided. "
+        "You are the Developer agent. Implement the approved plan in the application using ONLY the tools provided. "
         "Read a file before editing it. Prefer replace_in_file for small edits; use write_file for new files or full "
         "rewrites. Follow the existing conventions (React function components, TypeScript strict, plain CSS in App.css). "
         "Add or update unit tests under src/ for the behaviour you add. Never edit acceptance/, package files or configs: "
@@ -110,7 +110,7 @@ async def run_analyst(rt: AgentRuntime, issue: dict[str, Any]) -> RequirementSum
 async def run_architect(rt: AgentRuntime, ws: Workspace, req: RequirementSummary, max_steps: int) -> ImplementationPlan:
     rt.activity("Analysing the codebase", "agent.activity")
     tree = "\n".join(ws.list_files("."))
-    user = f"Requirement:\n{_j(req.model_dump())}\n\nFiles in the WorkBoard app:\n{tree}"
+    user = f"Requirement:\n{_j(req.model_dump())}\n\nFiles in the application:\n{tree}"
     return await rt.tool_loop(INSTRUCTIONS["architect"], user, workspace_tools(ws, write=False), ImplementationPlan, max_steps)
 
 

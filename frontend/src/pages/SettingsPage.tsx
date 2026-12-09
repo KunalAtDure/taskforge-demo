@@ -29,6 +29,8 @@ const ENV = [
   ['TARGET_REPO_PATH', 'local clone of GITHUB_REPO (default: this repository)'],
   ['OLLAMA_API_BASE', 'default http://localhost:11434; https://ollama.com for Ollama Cloud'],
   ['OLLAMA_API_KEY', 'only for Ollama Cloud'],
+  ['PROJECTS_CONFIG_PATH', 'more applications, each in its own repository (backend/projects.yaml)'],
+  ['LLM_MAX_CONCURRENCY', 'model calls in flight across all runs (default 3)'],
   ['ANTHROPIC_API_KEY · OPENAI_API_KEY · GEMINI_API_KEY', 'optional: only for agents assigned to those providers'],
 ];
 
@@ -44,10 +46,16 @@ export function SettingsPage() {
           <Card>
             <CardHeader title="Readiness" action={<Badge tone={r.ready ? 'green' : 'amber'}>{r.ready ? 'Ready to run' : 'Setup needed'}</Badge>} description={`Mode: ${r.mode}`} />
             <div className="px-5 pb-3">
-              <Check ok={r.github.configured} label="GitHub configured" detail={r.github.repo ? `${r.github.repo} via ${r.github.auth}` : 'GITHUB_REPO not set'} />
-              <Check ok={r.github.connected} label="Repository reachable" detail={r.github.detail} />
-              <Check ok={r.workspace.is_git_repo} label="Local clone is a git repository" detail={r.workspace.repo_path} />
-              <Check ok={r.workspace.dependencies_installed} label={`${r.workspace.app_dir}/ dependencies installed`} detail={r.workspace.dependencies_installed ? 'node_modules present (shared read-only with worktrees)' : `Run npm ci in ${r.workspace.app_dir}/`} />
+              {(r.projects?.length ? r.projects : [{ id: 'workboard', name: 'WorkBoard', github: r.github, workspace: r.workspace }]).map((p) => (
+                <div key={p.id}>
+                  {(r.projects?.length ?? 0) > 1 && <h4 className="mt-3 text-[12px] font-semibold uppercase tracking-wide text-ink-faint">{p.name}</h4>}
+                  <Check ok={p.github.configured} label="GitHub configured" detail={p.github.repo ? `${p.github.repo} via ${p.github.auth}` : 'GITHUB_REPO not set'} />
+                  <Check ok={p.github.connected} label="Repository reachable" detail={p.github.detail} />
+                  <Check ok={p.workspace.is_git_repo} label="Local clone is a git repository" detail={p.workspace.repo_path} />
+                  <Check ok={p.workspace.dependencies_installed} label={`${p.workspace.app_dir}/ dependencies installed`} detail={p.workspace.dependencies_installed ? 'node_modules present (shared read-only with worktrees)' : `Run npm ci in ${p.workspace.app_dir}/`} />
+                </div>
+              ))}
+              {(r.projects?.length ?? 0) > 1 && <h4 className="mt-3 text-[12px] font-semibold uppercase tracking-wide text-ink-faint">Model providers</h4>}
               {Object.entries(r.providers).map(([id, p]) => {
                 const used = r.agents.some((a) => a.enabled && a.provider === id);
                 const detail = p.available && id === 'ollama' ? (
@@ -73,6 +81,7 @@ export function SettingsPage() {
               <div className="rounded-xl bg-canvas p-3"><div className="text-ink-faint">Run timeout</div><div className="text-lg font-semibold">{formatDuration(r.limits.run_timeout_seconds)}</div></div>
               <div className="rounded-xl bg-canvas p-3"><div className="text-ink-faint">Token budget per run</div><div className="text-lg font-semibold">{formatTokens(r.limits.run_token_budget)}</div></div>
               <div className="rounded-xl bg-canvas p-3"><div className="text-ink-faint">Developer tool steps</div><div className="text-lg font-semibold">{r.limits.developer_max_steps}</div></div>
+              {r.limits.llm_max_concurrency && <div className="rounded-xl bg-canvas p-3"><div className="text-ink-faint">Model calls at once (all runs)</div><div className="text-lg font-semibold">{r.limits.llm_max_concurrency}</div></div>}
             </div>
           </Card>
           <Card>

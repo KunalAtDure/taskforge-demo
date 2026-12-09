@@ -6,7 +6,9 @@ import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
 import { ErrorNote, PageHeader, Spinner } from '@/components/ui/feedback';
 import { AgentDetail } from '@/features/factory/AgentDetail';
-import { ACTIVE_STATES, runStatus } from '@/features/factory/agentMeta';
+import { ACTIVE_STATES, prKey, runStatus } from '@/features/factory/agentMeta';
+import { ProjectSwitcher } from '@/features/projects/ProjectSwitcher';
+import { rememberProject, useSelectedProject } from '@/hooks/useProject';
 import { useTick } from '@/features/factory/AgentCard';
 import { Pipeline } from '@/features/factory/Pipeline';
 import { Timeline } from '@/features/factory/Timeline';
@@ -76,7 +78,11 @@ export function FactoryPage() {
   const runId = runParam ? Number(runParam) : null;
   const { data: agentsData, reload: reloadAgents } = useApi(api.agents, []);
   const { data: ready } = useApi(api.readiness, []);
-  const issues = useApi(api.factoryIssues, []);
+  const [project, selectProject] = useSelectedProject();
+  // Every application's latest run, polled and refreshed on events: both can be followed at once
+  const projectsApi = useApi(api.projects, [], 5000);
+  const projectList = projectsApi.data?.projects ?? [];
+  const issues = useApi(() => api.factoryIssues(project), [project]);
   const [detail, setDetail] = useState<RunDetail | null>(null);
   const [issue, setIssue] = useState<number | null>(null);
   const [starting, setStarting] = useState(false);
@@ -85,11 +91,20 @@ export function FactoryPage() {
   const [showDetailEvents, setShowDetailEvents] = useState(false);
   const refetchTimer = useRef<number | null>(null);
 
-  // No run in the URL: open the most recent one.
+  // No run in the URL: open the selected application's most recent run.
   useEffect(() => {
     if (runId) return;
-    api.runs().then(({ runs }) => runs[0] && navigate(`/factory/${runs[0].id}`, { replace: true })).catch(() => undefined);
-  }, [runId, navigate]);
+    setDetail(null);
+    api.runs(project).then(({ runs }) => runs[0] && navigate(`/factory/${runs[0].id}?project=${project}`, { replace: true })).catch(() => undefined);
+  }, [runId, project, navigate]);
+
+  const switchProject = (id: string) => {
+    if (id === project) return;
+    rememberProject(id);
+    setIssue(null);
+    setStartError(null);
+    navigate(`/factory?project=${id}`);
+  };
 
   const load = useCallback(async () => {
     if (!runId) return;
@@ -105,10 +120,17 @@ export function FactoryPage() {
     load();
   }, [load]);
 
+  const reloadProjects = projectsApi.reload;
+  const projectsTimer = useRef<number | null>(null);
   const onEvent = useCallback(
     (e: FactoryEvent) => {
+      // Any run's progress updates the application tabs (debounced)
+      if (projectsTimer.current) window.clearTimeout(projectsTimer.current);
+      projectsTimer.current = window.setTimeout(reloadProjects, 400);
+      const eventProject = (e.data?.project as string | undefined) ?? 'workboard';
       if (e.type === 'run.created' && e.run_id && e.run_id !== runId) {
-        navigate(`/factory/${e.run_id}`);
+        // Follow a new run only in the application on screen; the other one shows in its tab
+        if (eventProject === project) navigate(`/factory/${e.run_id}?project=${project}`);
         return;
       }
       if (e.run_id !== runId) return;
@@ -116,11 +138,17 @@ export function FactoryPage() {
       if (refetchTimer.current) window.clearTimeout(refetchTimer.current);
       refetchTimer.current = window.setTimeout(load, 250);
     },
-    [runId, load, navigate],
+    [runId, load, navigate, project, reloadProjects],
   );
   const connected = useEventStream(onEvent);
 
-  const run = detail?.run;
+  // Opened from a link or History: show the run's own application
+  const detailProject = detail?.run.project;
+  useEffect(() => {
+    if (detailProject && detailProject !== project) rememberProject(detailProject);
+    if (detailProject && detailProject !== project) selectProject(detailProject);
+  }, [detailProject]); // eslint-disable-line react-hooks/exhaustive-deps
+  const run = detail && detail.run.project === project ? detail.run : undefined;
   const active = !!run && ACTIVE_STATES.includes(run.state);
   useTick(active);
 
@@ -137,8 +165,8 @@ export function FactoryPage() {
   }, [eligible.join(','), issue]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // What the human did with the PR (merged, closed), polled so a merge on GitHub shows up here
-  const { data: prData } = useApi(api.runPullRequests, [run?.pr_number], run?.pr_number ? 15000 : undefined);
-  const prState = run?.pr_number ? prData?.pull_requests[String(run.pr_number)] : undefined;
+  const { data: prData } = useApi(api.runPullRequests, [run?.pr_number], 15000);
+  const prState = run?.pr_number ? prData?.pull_requests[prKey(run)] : undefined;
   const status = run ? runStatus(run, prData?.pull_requests) : null;
 
   const start = async () => {
@@ -146,8 +174,9 @@ export function FactoryPage() {
     setStarting(true);
     setStartError(null);
     try {
-      const r = await api.startRun(issue);
-      navigate(`/factory/${r.id}`);
+      const r = await api.startRun(issue, project);
+      navigate(`/factory/${r.id}?project=${project}`);
+      reloadProjects();
       reloadAgents();
     } catch (e) {
       setStartError(e instanceof Error ? e.message : String(e));
@@ -159,17 +188,22 @@ export function FactoryPage() {
   const agents = agentsData?.agents ?? [];
   const agent = useMemo(() => agents.find((a) => a.id === selectedAgent) ?? null, [agents, selectedAgent]);
   const maxAttempts = (ready?.limits.max_fix_attempts ?? 2) + 1;
+  const projectReady = ready?.projects?.find((p) => p.id === project);
+  const current = projectList.find((p) => p.id === project);
 
   return (
     <div>
       <PageHeader
         title="Factory Control Center"
-        description="One GitHub issue, six specialised agents on different models, independent verification, and a pull request that waits for a human."
-        actions={
-          <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium', connected ? 'bg-success-soft text-success' : 'bg-[#eef2f7] text-ink-faint')}>
-            <Radio size={12} /> {connected ? 'Live events' : 'Reconnecting…'}
+        description={
+          <span className="inline-flex flex-wrap items-center gap-2">
+            GitHub issues in, verified pull requests out: six agents, independent checks, and a human who decides.
+            <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11.5px] font-medium', connected ? 'bg-success-soft text-success' : 'bg-[#eef2f7] text-ink-faint')}>
+              <Radio size={11} /> {connected ? 'Live events' : 'Reconnecting…'}
+            </span>
           </span>
         }
+        actions={<ProjectSwitcher projects={projectList} selected={project} onSelect={switchProject} showRuns prStates={prData?.pull_requests} />}
       />
 
       {/* Top: pick an issue and start, beside the selected run's status. The pipeline gets the full width below. */}
@@ -186,9 +220,9 @@ export function FactoryPage() {
             }
           />
           <IssuePicker {...issues} selected={issue} onSelect={setIssue} disabled={active} />
-          {((ready && !ready.ready && ready.mode === 'live') || startError) && (
+          {((projectReady && !projectReady.ready && ready?.mode === 'live') || startError) && (
             <div className="space-y-2 border-t border-line px-5 py-3">
-              {ready && !ready.ready && ready.mode === 'live' && (
+              {projectReady && !projectReady.ready && ready?.mode === 'live' && (
                 <p className="flex items-start gap-1.5 text-[12px] text-amber"><CircleAlert size={13} className="mt-0.5 shrink-0" /> Setup incomplete: see Settings. The run will refuse to start rather than fake progress.</p>
               )}
               {startError && <ErrorNote>{startError}</ErrorNote>}
@@ -223,15 +257,15 @@ export function FactoryPage() {
             </div>
           </Card>
         ) : (
-          <Card className="grid min-w-0 place-items-center p-6 text-center text-[13px] text-ink-faint">Pick an issue and press Start Factory: the run's status appears here.</Card>
+          <Card className="grid min-w-0 place-items-center p-6 text-center text-[13px] text-ink-faint">{current && !current.latest_run ? `No runs for ${current.name} yet. ` : ''}Pick an issue and press Start Factory: the run's status appears here.</Card>
         )}
       </div>
 
       <div className="space-y-5">
-        <Pipeline agents={agents} detail={detail} onSelect={setSelectedAgent} maxAttempts={maxAttempts} prState={prState} stateLabel={status?.label} />
+        <Pipeline agents={agents} detail={run ? detail : null} onSelect={setSelectedAgent} maxAttempts={maxAttempts} prState={prState} stateLabel={status?.label} />
         <div className="grid gap-5 2xl:grid-cols-[minmax(0,1fr)_440px]">
           <Card className="min-w-0 overflow-hidden">
-            <VerificationPanel detail={detail} prState={prState} />
+            <VerificationPanel detail={run ? detail : null} prState={prState} />
           </Card>
           <Card className="flex max-h-[640px] min-w-0 flex-col">
             <CardHeader
@@ -244,7 +278,7 @@ export function FactoryPage() {
               }
             />
             <div className="mt-3 min-h-0 flex-1 overflow-y-auto border-t border-line [mask-image:linear-gradient(to_bottom,transparent,black_14px)]">
-              {runId && !detail ? <div className="p-5"><Spinner /></div> : <Timeline events={detail?.events ?? []} showDetail={showDetailEvents} />}
+              {runId && !detail ? <div className="p-5"><Spinner /></div> : <Timeline events={run ? detail?.events ?? [] : []} showDetail={showDetailEvents} />}
             </div>
           </Card>
         </div>

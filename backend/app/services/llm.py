@@ -73,6 +73,20 @@ def litellm_model_name(provider: str, model: str) -> str:
     return f"{PROVIDERS[provider]['prefix']}/{model}"
 
 
+_llm_slots: dict[tuple[int, int], Any] = {}
+
+
+def _slot():
+    """A process-wide limit on model calls in flight, so parallel runs queue instead of hitting provider limits."""
+    import asyncio
+
+    limit = get_settings().llm_max_concurrency
+    key = (limit, id(asyncio.get_running_loop()))  # a semaphore belongs to one event loop
+    if key not in _llm_slots:
+        _llm_slots[key] = asyncio.Semaphore(limit)
+    return _llm_slots[key]
+
+
 class LiteLLMClient:
     async def complete(self, *, provider, model, messages, tools=None, json_mode=False, temperature=0.1, agent_id=""):
         import litellm
@@ -102,7 +116,8 @@ class LiteLLMClient:
 
         start = time.monotonic()
         try:
-            response = await litellm.acompletion(**kwargs)
+            async with _slot():
+                response = await litellm.acompletion(**kwargs)
         except Exception as e:  # surfaced to the UI as the agent's error, never swapped for another model
             raise LLMError(f"{provider}/{model} call failed: {type(e).__name__}: {str(e)[:400]}") from e
         duration = int((time.monotonic() - start) * 1000)

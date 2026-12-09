@@ -31,9 +31,12 @@ export const RUN_STATE_LABEL: Record<RunState, string> = {
   pr_created: 'PR awaiting human review', failed: 'Failed', requires_human: 'Requires human input', cancelled: 'Cancelled',
 };
 
+/** Pull request states are keyed "<project>:<number>": numbers repeat across repositories. */
+export const prKey = (run: Pick<RunSummary, 'pr_number' | 'project'>) => `${run.project || 'workboard'}:${run.pr_number}`;
+
 /** A run's status for display: once its PR is merged or closed on GitHub, say so instead of "awaiting review". */
-export function runStatus(run: Pick<RunSummary, 'state' | 'pr_number'>, prStates?: Record<string, PrState> | null): { label: string; tone: Tone } {
-  const pr = run.state === 'pr_created' && run.pr_number ? prStates?.[String(run.pr_number)] : undefined;
+export function runStatus(run: Pick<RunSummary, 'state' | 'pr_number' | 'project'>, prStates?: Record<string, PrState> | null): { label: string; tone: Tone } {
+  const pr = run.state === 'pr_created' && run.pr_number ? prStates?.[prKey(run)] : undefined;
   if (pr === 'merged') return { label: 'PR merged', tone: 'violet' };
   if (pr === 'closed') return { label: 'PR closed without merging', tone: 'neutral' };
   const tone: Tone = run.state === 'pr_created' ? 'green' : run.state === 'failed' ? 'red' : run.state === 'requires_human' || run.state === 'cancelled' ? 'amber' : 'blue';
