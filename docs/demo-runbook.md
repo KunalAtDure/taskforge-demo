@@ -15,12 +15,13 @@ Ollama builds do not support, so the models are not local. Plan the network (bel
 | Tue 8 Dec ✅ | Ollama Cloud key in `.env` with `AGENTS_CONFIG_PATH=backend/agents.cloud.yaml` | Settings shows "Ollama Cloud" and six agents ready |
 | Tue 8 Dec ✅ | GitHub Integration → **Seed demo issues** | Priority filter issue is #7 |
 | Tue 8 Dec ✅ | Model bake-off (`backend/scripts/bakeoff.py`: real models, no GitHub writes) | 6 of 6 runs passed on attempt 1 (Developer `kimi-k2.7-code` and `minimax-m3`, 3 each) |
-| Tue 8 Dec | End-to-end check: task #9 created in the UI, factory run → PR #10, human merge | #9 Completed; WorkBoard then shows **5 Completed**, 2 In Progress, 2 To Do |
-| Wed 9 Dec | Run the factory on #7 three times on the stage laptop; `scripts/reset-demo.sh 7` between runs | 2 of 3 runs reach "PR awaiting human review"; note the duration and the cost |
+| Tue 8 Dec ✅ | End-to-end check: task #9 created in the UI, factory run → PR #10, human merge | #9 Completed; WorkBoard then shows **5 Completed**, 2 In Progress, 2 To Do |
+| Wed 9 Dec ✅ | Run the factory on #7 three times on the stage laptop; `scripts/reset-demo.sh 7` between runs | 3 of 3 reached "PR awaiting human review" with required checks green: PR #12 (2m25s, 119k tokens), #14 (2m31s, 192k), #15 (3m31s, 475k) |
+| Wed 9 Dec ✅ | Raise `RUN_TOKEN_BUDGET` from 600k to 1.5M in `.env`, restart the backend | Run #4's Developer alone used 475k tokens, so a fix round would have hit 600k; readiness shows 1500000 |
 | Wed 9 Dec | If runs are slow or unreliable: switch the Developer to another model in the Agent Registry (bake-off results) | Go/no-go for a live run decided |
 | Wed 9 Dec | Ollama account: confirm the plan and that the credit covers about 20 runs; note the 3 concurrent requests on Pay as you go and Pro | Usage page checked |
 | Thu 10 Dec | Record one complete successful run (screen recording, 2x later) | Fallback video plays offline |
-| Thu 10 Dec | Keep one finished rehearsal PR: run, wait for CI, **close it without merging**, then reset | A closed PR with diff, checks and run record to show as "last night's run" |
+| Wed 9 Dec ✅ | Keep one finished rehearsal PR: run, wait for CI, **close it without merging**, then reset | PR #15 closed without merging; its commit is kept on `backup/issue-7-run-4` |
 | Thu 10 Dec | Ask the venue for wired or dedicated Wi-Fi; set up a phone hotspot as backup and test a run on it | One run completed on the hotspot |
 | Fri 11 Dec, morning | `scripts/reset-demo.sh 7`; start TaskForge; open the tabs; check the venue network | #7 in To Do with `factory:ready`; Settings all green on the venue network |
 
@@ -83,3 +84,7 @@ scripts/reset-demo.sh 7
 
 Closes open factory PRs (not merged ones), deletes `factory/*` branches, reopens #7, restores
 `factory:ready` and `status:todo`. Runs stay in Execution History.
+
+To keep a rehearsal PR's code, copy its commit to a branch outside `factory/*` before or after the reset
+(the backup PR #15 lives on `backup/issue-7-run-4`). A closed PR's diff and checks stay viewable even
+without its branch, but it can't be reopened.
