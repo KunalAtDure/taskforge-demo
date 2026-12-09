@@ -1,0 +1,43 @@
+name: Deploy WorkBoard to GitHub Pages
+
+# Every merge to main that changes the WorkBoard app publishes it on its own, independent of TaskForge and the other applications.
+on:
+  push:
+    branches: [main]
+    paths: ["demo-app/**", ".github/workflows/workboard-deploy.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    defaults:
+      run:
+        working-directory: demo-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: demo-app/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit -p tsconfig.json && npx vite build --base "/${{ github.event.repository.name }}/"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: demo-app/dist
+      - id: deployment
+        uses: actions/deploy-pages@v4
