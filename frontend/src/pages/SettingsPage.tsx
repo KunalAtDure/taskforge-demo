@@ -1,4 +1,4 @@
-import { CircleCheck, CircleX } from 'lucide-react';
+import { CircleCheck, CircleDashed, CircleX } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardHeader } from '@/components/ui/card';
@@ -8,10 +8,11 @@ import { useApi } from '@/hooks/useApi';
 import { formatDuration, formatTokens } from '@/lib/utils';
 import { api } from '@/services/api';
 
-function Check({ ok, label, detail }: { ok: boolean; label: string; detail?: ReactNode }) {
+/** optional: not needed by any agent, so missing is fine rather than a failure */
+function Check({ ok, label, detail, optional }: { ok: boolean; label: string; detail?: ReactNode; optional?: boolean }) {
   return (
     <div className="flex items-start gap-3 border-b border-line py-3 last:border-0">
-      {ok ? <CircleCheck size={18} className="mt-0.5 shrink-0 text-success" /> : <CircleX size={18} className="mt-0.5 shrink-0 text-danger" />}
+      {ok ? <CircleCheck size={18} className="mt-0.5 shrink-0 text-success" /> : optional ? <CircleDashed size={18} className="mt-0.5 shrink-0 text-ink-faint" /> : <CircleX size={18} className="mt-0.5 shrink-0 text-danger" />}
       <div className="min-w-0">
         <div className="text-[13.5px] font-medium">{label}</div>
         {detail && <div className="break-words text-[12.5px] text-ink-soft">{detail}</div>}
@@ -39,7 +40,7 @@ export function SettingsPage() {
       {error && <ErrorNote>{error}</ErrorNote>}
       {loading && !r && <Spinner />}
       {r && (
-        <div className="grid gap-5 xl:grid-cols-2">
+        <div className="grid gap-5 xl:grid-cols-2 xl:items-start">
           <Card>
             <CardHeader title="Readiness" action={<Badge tone={r.ready ? 'green' : 'amber'}>{r.ready ? 'Ready to run' : 'Setup needed'}</Badge>} description={`Mode: ${r.mode}`} />
             <div className="px-5 pb-3">
@@ -47,7 +48,16 @@ export function SettingsPage() {
               <Check ok={r.github.connected} label="Repository reachable" detail={r.github.detail} />
               <Check ok={r.workspace.is_git_repo} label="Local clone is a git repository" detail={r.workspace.repo_path} />
               <Check ok={r.workspace.dependencies_installed} label={`${r.workspace.app_dir}/ dependencies installed`} detail={r.workspace.dependencies_installed ? 'node_modules present (shared read-only with worktrees)' : `Run npm ci in ${r.workspace.app_dir}/`} />
-              {Object.entries(r.providers).map(([id, p]) => <Check key={id} ok={p.available} label={`${p.label}`} detail={p.available && id === 'ollama' ? `${p.models.length} models: ${p.models.join(', ') || 'none pulled'}` : p.detail} />)}
+              {Object.entries(r.providers).map(([id, p]) => {
+                const used = r.agents.some((a) => a.enabled && a.provider === id);
+                const detail = p.available && id === 'ollama' ? (
+                  <details>
+                    <summary className="cursor-pointer">{p.models.length} models available{used ? ', every assigned model among them' : ''}</summary>
+                    <p className="mt-1 text-ink-faint">{p.models.join(', ') || 'none'}</p>
+                  </details>
+                ) : !p.available && !used ? `Optional: no agent uses it. ${p.detail}` : p.detail;
+                return <Check key={id} ok={p.available} optional={!used} label={p.label} detail={detail} />;
+              })}
             </div>
           </Card>
           <Card>

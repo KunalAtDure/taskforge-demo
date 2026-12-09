@@ -12,7 +12,7 @@ import { api } from '@/services/api';
 function Kpi({ label, value, icon, sub, tone = 'text-ink' }: { label: string; value: ReactNode; icon?: ReactNode; sub?: string; tone?: string }) {
   return (
     <Card className="p-4">
-      <div className="flex items-center justify-between text-[12.5px] text-ink-soft">{label}{icon}</div>
+      <div className="flex items-center justify-between gap-2 text-[12.5px] text-ink-soft"><span className="truncate" title={label}>{label}</span>{icon}</div>
       <div className={`mt-2 text-[26px] font-semibold tracking-tight ${tone}`}>{value}</div>
       {sub && <div className="text-[12px] text-ink-faint">{sub}</div>}
     </Card>
@@ -42,18 +42,18 @@ export function OverviewPage() {
           <Kpi label="Total tasks" value={b?.total ?? 0} sub={`${b?.completion_rate ?? 0}% completed`} />
           <Kpi label="To Do" value={b?.by_status.todo ?? 0} tone="text-brand" sub={`${b?.factory_eligible ?? 0} eligible for the factory`} />
           <Kpi label="In Progress" value={b?.by_status['in-progress'] ?? 0} tone="text-amber" sub={`${b?.overdue ?? 0} overdue`} />
-          <Kpi label="Completed" value={b?.by_status.completed ?? 0} tone="text-teal" />
+          <Kpi label="Completed" value={b?.by_status.completed ?? 0} tone="text-teal" sub="issues closed" />
         </div>
       )}
 
       <h2 className="mb-3 text-[12px] font-semibold uppercase tracking-wide text-ink-faint">Factory runs (live mode only)</h2>
       <div className="mb-7 grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
-        <Kpi label="Active runs" value={f.active_runs} icon={<Loader size={15} />} />
-        <Kpi label="Pull requests created" value={f.prs_created} icon={<GitPullRequest size={15} />} tone="text-violet" />
-        <Kpi label="Successful" value={f.successful_runs} icon={<CircleCheck size={15} />} tone="text-success" />
-        <Kpi label="Stopped or failed" value={f.failed_runs} icon={<CircleX size={15} />} tone="text-danger" sub={`${f.cancelled_runs} cancelled`} />
-        <Kpi label="Avg. duration" value={formatDuration(f.avg_duration_seconds)} icon={<Timer size={15} />} />
-        <Kpi label="AI usage" value={formatTokens(f.tokens_total)} icon={<Coins size={15} />} sub={f.cost_total ? `$${f.cost_total.toFixed(2)} estimated` : 'cost not reported by the provider'} />
+        <Kpi label="Active runs" value={f.active_runs} icon={<Loader size={15} />} sub={f.active_runs ? 'running now' : 'factory idle'} />
+        <Kpi label="PRs created" value={f.prs_created} icon={<GitPullRequest size={15} />} tone="text-violet" />
+        <Kpi label="Successful" value={f.successful_runs} icon={<CircleCheck size={15} />} tone="text-success" sub="reached a PR" />
+        <Kpi label="Stopped" value={f.failed_runs} icon={<CircleX size={15} />} tone="text-danger" sub={`${f.cancelled_runs} cancelled`} />
+        <Kpi label="Avg. duration" value={formatDuration(f.avg_duration_seconds)} icon={<Timer size={15} />} sub="issue to PR" />
+        <Kpi label="AI usage" value={formatTokens(f.tokens_total)} icon={<Coins size={15} />} sub={f.cost_total ? `$${f.cost_total.toFixed(2)} estimated` : 'tokens · cost not reported'} />
       </div>
 
       <div className="grid gap-5 xl:grid-cols-[1fr_1fr_1.1fr]">
@@ -68,8 +68,8 @@ export function OverviewPage() {
                   <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#7b8ba3' }} tickLine={false} axisLine={false} width={24} />
                   <Tooltip />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
-                  <Bar dataKey="pr_created" name="PR created" fill="#7c3aed" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="stopped" name="Stopped" fill="#cfd8e5" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="pr_created" name="PR created" fill="#7c3aed" radius={[4, 4, 0, 0]} maxBarSize={40} />
+                  <Bar dataKey="stopped" name="Stopped" fill="#cfd8e5" radius={[4, 4, 0, 0]} maxBarSize={40} />
                 </BarChart>
               </ResponsiveContainer>
             ) : <p className="grid h-full place-items-center text-[13px] text-ink-faint">No live runs yet.</p>}
@@ -92,9 +92,9 @@ export function OverviewPage() {
           </div>
         </Card>
         <Card className="flex max-h-[340px] flex-col">
-          <CardHeader title="Recent activity" description="Latest factory events" />
+          <CardHeader title="Recent activity" description="Latest factory events, newest first" />
           <div className="mt-3 min-h-0 flex-1 overflow-y-auto border-t border-line">
-            <Timeline events={[...data!.activity].reverse()} showDetail={false} />
+            <Timeline events={data!.activity} showDetail={false} follow={false} />
           </div>
         </Card>
       </div>

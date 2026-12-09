@@ -22,11 +22,13 @@ export function secondsBetween(start?: string | null, end?: string | null): numb
 
 export function formatTokens(n: number | null | undefined): string {
   if (!n) return '0';
+  if (n >= 1_000_000) return `${+(n / 1_000_000).toFixed(n >= 10_000_000 ? 0 : 1)}M`;
   return n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n);
 }
 
 export function formatCost(cost: number | null | undefined, provider?: string): string {
-  if (provider === 'ollama') return 'local · $0';
+  // Ollama (local or Cloud) reports tokens but no price
+  if (provider === 'ollama' && !cost) return 'not reported';
   if (!cost) return '$0.00';
   return cost < 0.01 ? '<$0.01' : `$${cost.toFixed(2)}`;
 }

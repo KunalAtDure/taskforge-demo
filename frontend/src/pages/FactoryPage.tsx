@@ -1,12 +1,12 @@
-import { Ban, CircleAlert, ExternalLink, GitBranch, Play, Radio, RefreshCw, Timer } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Ban, CircleAlert, ExternalLink, GitPullRequest, Play, Radio, RefreshCw, Timer } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
 import { ErrorNote, PageHeader, Spinner } from '@/components/ui/feedback';
 import { AgentDetail } from '@/features/factory/AgentDetail';
-import { ACTIVE_STATES, RUN_STATE_LABEL } from '@/features/factory/agentMeta';
+import { ACTIVE_STATES, runStatus } from '@/features/factory/agentMeta';
 import { useTick } from '@/features/factory/AgentCard';
 import { Pipeline } from '@/features/factory/Pipeline';
 import { Timeline } from '@/features/factory/Timeline';
@@ -19,39 +19,53 @@ import type { FactoryEvent, RunDetail, Task } from '@/services/types';
 
 const PRIORITY_TONE = { high: 'red', medium: 'amber', low: 'teal' } as const;
 
-function IssuePicker({ selected, onSelect, disabled }: { selected: number | null; onSelect: (n: number) => void; disabled: boolean }) {
-  const { data, error, loading, reload } = useApi(api.factoryIssues, []);
-  if (loading) return <div className="p-5"><Spinner /></div>;
-  if (error) return <div className="p-4"><ErrorNote>{error}</ErrorNote></div>;
+type IssuesData = { issues: Task[]; eligible: number[] };
+
+function IssuePicker({ data, error, loading, reload, selected, onSelect, disabled }: { data: IssuesData | null; error: string | null; loading: boolean; reload: () => void; selected: number | null; onSelect: (n: number) => void; disabled: boolean }) {
+  if (loading && !data) return <div className="px-5 py-4"><Spinner /></div>;
+  if (error) return <div className="px-5 py-4"><ErrorNote>{error}</ErrorNote></div>;
   const issues = data?.issues ?? [];
+  // Runnable issues first, so the one to pick is on top
+  const sorted = [...issues].sort((a, b) => Number(data?.eligible.includes(b.number)) - Number(data?.eligible.includes(a.number)));
   return (
-    <div className="max-h-[280px] overflow-y-auto p-2">
+    <div className="px-3 pb-2">
+      <div className="max-h-[176px] overflow-y-auto">
       {issues.length === 0 && <p className="p-3 text-[13px] text-ink-faint">No open issues. Seed the demo issues on the GitHub Integration page.</p>}
-      {issues.map((t: Task) => {
+      {sorted.map((t: Task) => {
         const eligible = data?.eligible.includes(t.number);
         return (
           <button
             key={t.number}
             disabled={disabled || !eligible}
             onClick={() => onSelect(t.number)}
+            title={eligible ? undefined : 'Not labelled factory:ready'}
             className={cn(
-              'mb-1 w-full rounded-xl border px-3 py-2.5 text-left transition-colors',
+              'mb-1 flex w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors',
               selected === t.number ? 'border-brand bg-brand-soft' : 'border-transparent hover:border-line hover:bg-canvas',
-              !eligible && 'cursor-not-allowed opacity-60',
+              !eligible && 'cursor-not-allowed opacity-55',
+              disabled && eligible && 'cursor-not-allowed',
             )}
           >
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-mono text-[11.5px] text-ink-faint">#{t.number}</span>
-              <div className="flex gap-1">
-                <Badge tone={PRIORITY_TONE[t.priority]}>{t.priority}</Badge>
-                {eligible ? <Badge tone="violet">factory:ready</Badge> : t.factory ? <Badge>{`factory:${t.factory}`}</Badge> : null}
-              </div>
-            </div>
-            <div className="mt-1 text-[13px] font-medium leading-snug text-ink">{t.title}</div>
+            <span className="w-7 shrink-0 font-mono text-[11.5px] text-ink-faint">#{t.number}</span>
+            <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink">{t.title}</span>
+            <span className="flex shrink-0 gap-1">
+              <Badge tone={PRIORITY_TONE[t.priority]}>{t.priority}</Badge>
+              {eligible ? <Badge tone="violet">factory:ready</Badge> : t.factory ? <Badge>{`factory:${t.factory}`}</Badge> : null}
+            </span>
           </button>
         );
       })}
-      <button onClick={reload} className="mt-1 flex w-full items-center justify-center gap-1.5 py-1.5 text-[12px] text-ink-faint hover:text-ink"><RefreshCw size={12} /> Refresh issues</button>
+      </div>
+      <button onClick={reload} className="mt-0.5 flex w-full items-center justify-center gap-1.5 py-1 text-[12px] text-ink-faint hover:text-ink"><RefreshCw size={12} /> Refresh issues</button>
+    </div>
+  );
+}
+
+function Stat({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
+  return (
+    <div className={cn('min-w-0 rounded-xl bg-canvas px-3 py-2', className)}>
+      <div className="text-[11.5px] text-ink-faint">{label}</div>
+      <div className="mt-0.5 truncate text-[13.5px] font-semibold text-ink">{children}</div>
     </div>
   );
 }
@@ -62,6 +76,7 @@ export function FactoryPage() {
   const runId = runParam ? Number(runParam) : null;
   const { data: agentsData, reload: reloadAgents } = useApi(api.agents, []);
   const { data: ready } = useApi(api.readiness, []);
+  const issues = useApi(api.factoryIssues, []);
   const [detail, setDetail] = useState<RunDetail | null>(null);
   const [issue, setIssue] = useState<number | null>(null);
   const [starting, setStarting] = useState(false);
@@ -109,6 +124,23 @@ export function FactoryPage() {
   const active = !!run && ACTIVE_STATES.includes(run.state);
   useTick(active);
 
+  // Labels change when a run starts and ends: refresh which issues can run
+  const reloadIssues = issues.reload;
+  useEffect(() => {
+    if (run?.state) reloadIssues();
+  }, [run?.state, reloadIssues]);
+  const eligible = issues.data?.eligible ?? [];
+  // One runnable issue: select it, so Start is ready to press
+  useEffect(() => {
+    if (eligible.length === 1 && (issue === null || !eligible.includes(issue))) setIssue(eligible[0]);
+    else if (issue !== null && !eligible.includes(issue)) setIssue(null);
+  }, [eligible.join(','), issue]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // What the human did with the PR (merged, closed), polled so a merge on GitHub shows up here
+  const { data: prData } = useApi(api.runPullRequests, [run?.pr_number], run?.pr_number ? 15000 : undefined);
+  const prState = run?.pr_number ? prData?.pull_requests[String(run.pr_number)] : undefined;
+  const status = run ? runStatus(run, prData?.pull_requests) : null;
+
   const start = async () => {
     if (!issue) return;
     setStarting(true);
@@ -140,69 +172,81 @@ export function FactoryPage() {
         }
       />
 
-      <div className="grid gap-5 xl:grid-cols-[280px_minmax(0,1fr)]">
-        {/* Left: issue selection and run status */}
-        <div className="space-y-5">
-          <Card>
-            <CardHeader title="1. Select an issue" description="Only issues labelled factory:ready can run." />
-            <IssuePicker selected={issue} onSelect={setIssue} disabled={active} />
-            <div className="border-t border-line p-4">
-              <Button className="w-full" size="lg" onClick={start} disabled={!issue || starting || active}>
+      {/* Top: pick an issue and start, beside the selected run's status. The pipeline gets the full width below. */}
+      <div className="mb-5 grid gap-5 lg:grid-cols-2">
+        <Card className="min-w-0">
+          <CardHeader
+            className="pb-3"
+            title="1. Select an issue"
+            description={active ? 'A run is in progress: one at a time.' : issue ? `#${issue} selected. Only factory:ready issues can run.` : 'Only issues labelled factory:ready can run.'}
+            action={
+              <Button size="lg" className="shrink-0" onClick={start} disabled={!(!!issue && eligible.includes(issue) && !starting && !active)}>
                 {starting ? <Spinner className="text-white" /> : <Play size={16} />} Start Factory
               </Button>
+            }
+          />
+          <IssuePicker {...issues} selected={issue} onSelect={setIssue} disabled={active} />
+          {((ready && !ready.ready && ready.mode === 'live') || startError) && (
+            <div className="space-y-2 border-t border-line px-5 py-3">
               {ready && !ready.ready && ready.mode === 'live' && (
-                <p className="mt-2 flex items-start gap-1.5 text-[12px] text-amber"><CircleAlert size={13} className="mt-0.5 shrink-0" /> Setup incomplete: see Settings. The run will refuse to start rather than fake progress.</p>
+                <p className="flex items-start gap-1.5 text-[12px] text-amber"><CircleAlert size={13} className="mt-0.5 shrink-0" /> Setup incomplete: see Settings. The run will refuse to start rather than fake progress.</p>
               )}
-              {startError && <ErrorNote className="mt-3">{startError}</ErrorNote>}
+              {startError && <ErrorNote>{startError}</ErrorNote>}
             </div>
-          </Card>
+          )}
+        </Card>
 
-          {run && (
-            <Card>
-              <CardHeader
-                title={<span className="flex items-center gap-2">Run #{run.id} {run.mode === 'simulation' && <Badge tone="amber">SIMULATION</Badge>}</span>}
-                description={`#${run.issue_number} ${run.issue_title}`}
-              />
-              <div className="space-y-2.5 p-5 text-[13px]">
-                <div className="flex justify-between"><span className="text-ink-soft">State</span><Badge tone={run.state === 'pr_created' ? 'green' : run.state === 'failed' ? 'red' : run.state === 'requires_human' || run.state === 'cancelled' ? 'amber' : 'blue'}>{RUN_STATE_LABEL[run.state]}</Badge></div>
-                <div className="flex justify-between"><span className="text-ink-soft">Elapsed</span><span className="inline-flex items-center gap-1"><Timer size={12} />{formatDuration(secondsBetween(run.started_at, run.finished_at))}</span></div>
-                <div className="flex justify-between"><span className="text-ink-soft">Tokens</span><span>{formatTokens(run.tokens_total)} / {formatTokens(ready?.limits.run_token_budget ?? 0)}</span></div>
-                <div className="flex justify-between"><span className="text-ink-soft">Fix attempts</span><span>{run.fix_attempts} / {ready?.limits.max_fix_attempts ?? '–'}</span></div>
-                {run.branch && <div className="flex justify-between gap-2"><span className="text-ink-soft">Branch</span><span className="inline-flex min-w-0 items-center gap-1 truncate font-mono text-[11.5px]"><GitBranch size={12} />{run.branch}</span></div>}
-                {run.pr_url && <a href={run.pr_url} target="_blank" rel="noreferrer" className="flex items-center justify-between rounded-lg bg-violet-soft px-3 py-2 font-medium text-violet">Pull request #{run.pr_number} <ExternalLink size={13} /></a>}
-                {run.error && <ErrorNote>{run.error}</ErrorNote>}
-                {active && (
-                  <Button variant="danger" size="sm" className="w-full justify-center" disabled={run.cancel_requested} onClick={() => api.cancelRun(run.id).then(load)}>
+        {run ? (
+          <Card className="min-w-0">
+            <CardHeader
+              className="pb-3"
+              title={<span className="flex items-center gap-2">Run #{run.id} {run.mode === 'simulation' && <Badge tone="amber">SIMULATION</Badge>}{status && <Badge tone={status.tone}>{status.label}</Badge>}</span>}
+              description={<span className="line-clamp-1">#{run.issue_number} {run.issue_title}</span>}
+              action={
+                run.pr_url ? (
+                  <a href={run.pr_url} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-violet-soft px-3 py-2 text-[13px] font-medium text-violet hover:bg-[#e7dcfd]">
+                    <GitPullRequest size={14} /> PR #{run.pr_number} <ExternalLink size={12} />
+                  </a>
+                ) : active ? (
+                  <Button variant="danger" size="sm" className="shrink-0" disabled={run.cancel_requested} onClick={() => api.cancelRun(run.id).then(load)}>
                     <Ban size={14} /> {run.cancel_requested ? 'Cancelling…' : 'Cancel run'}
                   </Button>
-                )}
-              </div>
-            </Card>
-          )}
-        </div>
+                ) : null
+              }
+            />
+            <div className="grid grid-cols-2 gap-2 px-5 pb-5 2xl:grid-cols-4">
+              <Stat label="Elapsed"><span className="inline-flex items-center gap-1"><Timer size={12} className="text-ink-faint" />{formatDuration(secondsBetween(run.started_at, run.finished_at))}</span></Stat>
+              <Stat label="Tokens">{formatTokens(run.tokens_total)} <span className="font-normal text-ink-faint">/ {formatTokens(ready?.limits.run_token_budget ?? 0)}</span></Stat>
+              <Stat label="Fix attempts">{run.fix_attempts} <span className="font-normal text-ink-faint">/ {ready?.limits.max_fix_attempts ?? '–'}</span></Stat>
+              <Stat label="Branch"><span className="font-mono text-[12px] font-medium" title={run.branch ?? undefined}>{run.branch ?? '–'}</span></Stat>
+              {run.error && <ErrorNote className="col-span-full">{run.error}</ErrorNote>}
+            </div>
+          </Card>
+        ) : (
+          <Card className="grid min-w-0 place-items-center p-6 text-center text-[13px] text-ink-faint">Pick an issue and press Start Factory: the run's status appears here.</Card>
+        )}
+      </div>
 
-        {/* Main: pipeline, then verification beside the live timeline */}
-        <div className="min-w-0 space-y-5">
-          <Pipeline agents={agents} detail={detail} onSelect={setSelectedAgent} maxAttempts={maxAttempts} />
-          <div className="grid gap-5 2xl:grid-cols-[minmax(0,1fr)_400px]">
-            <Card className="min-w-0 overflow-hidden">
-              <VerificationPanel detail={detail} />
-            </Card>
-            <Card className="flex max-h-[600px] flex-col">
-              <CardHeader
-                title="Execution timeline"
-                description="Persisted events, streamed live"
-                action={
-                  <label className="flex items-center gap-1.5 whitespace-nowrap text-[12px] text-ink-soft">
-                    <input type="checkbox" checked={showDetailEvents} onChange={(e) => setShowDetailEvents(e.target.checked)} /> tool and model calls
-                  </label>
-                }
-              />
-              <div className="mt-3 min-h-0 flex-1 overflow-y-auto border-t border-line">
-                {runId && !detail ? <div className="p-5"><Spinner /></div> : <Timeline events={detail?.events ?? []} showDetail={showDetailEvents} />}
-              </div>
-            </Card>
-          </div>
+      <div className="space-y-5">
+        <Pipeline agents={agents} detail={detail} onSelect={setSelectedAgent} maxAttempts={maxAttempts} prState={prState} stateLabel={status?.label} />
+        <div className="grid gap-5 2xl:grid-cols-[minmax(0,1fr)_440px]">
+          <Card className="min-w-0 overflow-hidden">
+            <VerificationPanel detail={detail} prState={prState} />
+          </Card>
+          <Card className="flex max-h-[640px] min-w-0 flex-col">
+            <CardHeader
+              title="Execution timeline"
+              description="Persisted events, streamed live"
+              action={
+                <label className="flex items-center gap-1.5 whitespace-nowrap text-[12px] text-ink-soft">
+                  <input type="checkbox" checked={showDetailEvents} onChange={(e) => setShowDetailEvents(e.target.checked)} /> tool and model calls
+                </label>
+              }
+            />
+            <div className="mt-3 min-h-0 flex-1 overflow-y-auto border-t border-line [mask-image:linear-gradient(to_bottom,transparent,black_14px)]">
+              {runId && !detail ? <div className="p-5"><Spinner /></div> : <Timeline events={detail?.events ?? []} showDetail={showDetailEvents} />}
+            </div>
+          </Card>
         </div>
       </div>
 

@@ -62,6 +62,9 @@ export type RunState =
   | 'queued' | 'preparing' | 'analysing' | 'planning' | 'implementing' | 'verifying' | 'fixing' | 'releasing'
   | 'pr_created' | 'failed' | 'requires_human' | 'cancelled';
 
+/** What the human did with a run's pull request, read live from GitHub. */
+export type PrState = 'open' | 'merged' | 'closed';
+
 export interface RunSummary {
   id: number;
   issue_number: number;

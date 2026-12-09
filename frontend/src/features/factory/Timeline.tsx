@@ -27,17 +27,18 @@ function toneFor(e: FactoryEvent): string {
   return 'text-ink-soft bg-[#eef2f7]';
 }
 
-export function Timeline({ events, showDetail }: { events: FactoryEvent[]; showDetail: boolean }) {
+/** follow: keep the newest (last) event in view, like a live log. Off for newest-first feeds. */
+export function Timeline({ events, showDetail, follow = true }: { events: FactoryEvent[]; showDetail: boolean; follow?: boolean }) {
   const list = useRef<HTMLOListElement>(null);
   const shown = showDetail ? events : events.filter((e) => e.type !== 'llm.call' && e.type !== 'tool.call');
   useEffect(() => {
     // Scroll only the timeline's own container, never the page.
     const box = list.current?.parentElement;
-    if (box) box.scrollTop = box.scrollHeight;
-  }, [shown.length]);
+    if (box && follow) box.scrollTop = box.scrollHeight;
+  }, [shown.length, follow]);
   if (!shown.length) return <p className="px-4 py-8 text-center text-[13px] text-ink-faint">Events appear here as the run progresses.</p>;
   return (
-    <ol ref={list} className="space-y-0.5 px-2 py-2">
+    <ol ref={list} className="space-y-0.5 px-2 pb-2 pt-3">
       {shown.map((e) => {
         const agent = e.agent_id ? AGENT_META[e.agent_id] : null;
         return (

@@ -2,7 +2,7 @@ import { CircleCheck, CircleDashed, CircleX, ExternalLink, FileCode, FileDiff, F
 import type { ReactNode } from 'react';
 import { Badge, type Tone } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import type { RunDetail } from '@/services/types';
+import type { PrState, RunDetail } from '@/services/types';
 import { DiffView } from './DiffView';
 
 const CHECK_NAMES: Record<string, string> = { unit_tests: 'Unit tests', acceptance_tests: 'Acceptance tests (human-written)', typecheck: 'Type check', lint: 'Lint' };
@@ -24,7 +24,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-export function VerificationPanel({ detail }: { detail: RunDetail | null }) {
+export function VerificationPanel({ detail, prState }: { detail: RunDetail | null; prState?: PrState }) {
   const c = detail?.context ?? {};
   const v = c.verification;
   const plan = c.plan;
@@ -42,7 +42,7 @@ export function VerificationPanel({ detail }: { detail: RunDetail | null }) {
         <TabsTrigger value="review"><UserCheck size={14} /> Review</TabsTrigger>
         <TabsTrigger value="pr"><GitPullRequest size={14} /> Pull request</TabsTrigger>
       </TabsList>
-      <div className="max-h-[520px] overflow-y-auto p-5">
+      <div className="p-5">
         <TabsContent value="plan">
           {!req && !plan && <p className="text-[13px] text-ink-faint">The Product Analyst and Solution Architect outputs appear here.</p>}
           {req && (
@@ -160,10 +160,22 @@ export function VerificationPanel({ detail }: { detail: RunDetail | null }) {
               </a>
               <p className="text-[13.5px] text-ink-soft">{c.release?.summary}</p>
               {!!c.release?.reviewer_notes?.length && <Section title="For the human reviewer"><ul className="list-disc space-y-1 pl-5 text-[13px]">{c.release.reviewer_notes.map((n, i) => <li key={i}>{n}</li>)}</ul></Section>}
-              <div className="flex items-start gap-3 rounded-xl border border-amber/30 bg-amber-soft p-4 text-[13px] text-amber">
-                <UserCheck size={18} className="mt-0.5 shrink-0" />
-                <div><b>Awaiting human approval.</b> The issue stays open until a human merges. The factory's token cannot approve or merge, and branch protection requires the independent CI checks and a review.</div>
-              </div>
+              {prState === 'merged' ? (
+                <div className="flex items-start gap-3 rounded-xl border border-violet/30 bg-violet-soft p-4 text-[13px] text-violet">
+                  <UserCheck size={18} className="mt-0.5 shrink-0" />
+                  <div><b>Merged by a human.</b> The independent CI checks passed and a person approved and merged it; the merge closed the issue.</div>
+                </div>
+              ) : prState === 'closed' ? (
+                <div className="flex items-start gap-3 rounded-xl border border-line bg-canvas p-4 text-[13px] text-ink-soft">
+                  <UserCheck size={18} className="mt-0.5 shrink-0" />
+                  <div><b>Closed without merging.</b> A human decided not to merge this pull request. The diff, checks and this run's record stay available.</div>
+                </div>
+              ) : (
+                <div className="flex items-start gap-3 rounded-xl border border-amber/30 bg-amber-soft p-4 text-[13px] text-amber">
+                  <UserCheck size={18} className="mt-0.5 shrink-0" />
+                  <div><b>Awaiting human approval.</b> The issue stays open until a human merges. The factory's token cannot approve or merge, and branch protection requires the independent CI checks and a review.</div>
+                </div>
+              )}
             </div>
           ) : <p className="text-[13px] text-ink-faint">The Release Manager opens a pull request only after every mandatory check passes.</p>}
         </TabsContent>

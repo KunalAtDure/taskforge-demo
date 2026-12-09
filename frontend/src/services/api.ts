@@ -1,4 +1,4 @@
-import type { ActivityItem, Agent, BoardMetrics, FactoryEvent, ProviderStatus, Readiness, RunDetail, RunSummary, Task } from './types';
+import type { ActivityItem, Agent, BoardMetrics, FactoryEvent, PrState, ProviderStatus, Readiness, RunDetail, RunSummary, Task } from './types';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -43,6 +43,7 @@ export const api = {
   updateAgent: (id: string, body: Partial<Pick<Agent, 'provider' | 'model' | 'enabled' | 'temperature'>>) =>
     request<Agent>(`/agents/${id}`, { method: 'PUT', body: json(body) }),
   runs: () => request<{ runs: RunSummary[] }>('/runs'),
+  runPullRequests: () => request<{ pull_requests: Record<string, PrState> }>('/runs/pull-requests'),
   run: (id: number) => request<RunDetail>(`/runs/${id}`),
   startRun: (issue_number: number) => request<RunSummary>('/runs', { method: 'POST', body: json({ issue_number }) }),
   cancelRun: (id: number) => request<{ ok: boolean }>(`/runs/${id}/cancel`, { method: 'POST' }),
