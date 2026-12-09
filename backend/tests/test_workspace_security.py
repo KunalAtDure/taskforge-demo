@@ -93,3 +93,26 @@ def test_worktree_never_touches_main(settings):
     GitRepo.commit_all(wt, "test", "demo-app")
     assert "new.ts" not in git(settings.target_repo_path, "ls-tree", "-r", "--name-only", "main")
     assert "demo-app/src/new.ts" in git(settings.target_repo_path, "ls-tree", "-r", "--name-only", "factory/test")
+
+
+def test_agents_see_only_their_own_issues_acceptance_tests(ws, settings):
+    other = settings.target_repo_path / "demo-app" / "acceptance" / "other-feature.test.tsx"
+    other.write_text("it('belongs to another issue', () => {});\n")
+    own = "acceptance/priority-filter.test.tsx"
+    ws.own_acceptance = own
+
+    assert "describe" in ws.read_file(own)
+    listed = ws.list_files("acceptance")
+    assert own in listed
+    assert "acceptance/other-feature.test.tsx" not in listed
+    assert not any(h.startswith("acceptance/other-feature") for h in ws.search_code("belongs to another issue", "."))
+    for path in ("acceptance/other-feature.test.tsx", "demo-app/acceptance/other-feature.test.tsx", "acceptance/./other-feature.test.tsx"):
+        with pytest.raises(WorkspaceError, match="another issue"):
+            ws.read_file(path)
+
+
+def test_without_an_acceptance_file_every_acceptance_test_is_hidden(ws):
+    assert ws.own_acceptance is None
+    assert not [f for f in ws.list_files(".") if f.endswith(".test.tsx") and f.startswith("acceptance/")]
+    with pytest.raises(WorkspaceError, match="another issue"):
+        ws.read_file("acceptance/priority-filter.test.tsx")

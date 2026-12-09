@@ -140,7 +140,16 @@ class AgentRuntime:
         messages: list[dict[str, Any]] = [{"role": "system", "content": system}, {"role": "user", "content": user}]
         nudges = 0
         for step in range(1, max_steps + 1):
-            result = await self.call(messages, tools=all_tools)
+            left = max_steps - step + 1
+            offered = all_tools
+            if left == 1:
+                # Last step: only `finish` is on offer, so the agent hands over its best result
+                # instead of the run failing on the step limit.
+                messages.append({"role": "user", "content": "This is your last step. Call `finish` now with your best result from what you have done so far."})
+                offered = [finish]
+            elif left == 3 and max_steps > 4:
+                messages.append({"role": "user", "content": "You have 3 steps left, including `finish`. Stop exploring and wrap up."})
+            result = await self.call(messages, tools=offered)
             calls = result.tool_calls or self._tool_calls_from_text(result.content, by_name)
             if not calls:
                 nudges += 1
@@ -161,7 +170,8 @@ class AgentRuntime:
                         continue
                     self._log_tool("finish", call.arguments, True, "finished", 0)
                     return output
-                text = await self._execute(by_name.get(call.name), call.name, call.arguments)
+                tool = by_name.get(call.name) if offered is all_tools else None
+                text = await self._execute(tool, call.name, call.arguments)
                 self._append_tool_result(messages, call, text, result.tool_calls)
             self.activity(f"Step {step}/{max_steps}")
         raise AgentFailed(f"Step limit of {max_steps} reached without calling finish")

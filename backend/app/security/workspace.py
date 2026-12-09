@@ -3,6 +3,7 @@
 Guarantees:
 - every path is resolved inside <worktree>/<target_app_dir>; absolute paths, '..' and symlink escapes are refused
 - protected paths (acceptance tests, package manifests, CI config) cannot be written
+- acceptance tests that belong to other issues are invisible: not listed, searched or readable
 - commands are a fixed allow-list of argv vectors, never a shell, with a timeout
 - commands run with a minimal environment: no API keys, no GitHub tokens
 """
@@ -20,6 +21,7 @@ from app.integrations.git import GitRepo
 
 PROTECTED = ("acceptance/", "package.json", "package-lock.json", "node_modules/", ".github/", "eslint.config.js", "vite.config.ts", "tsconfig.json", "AGENTS.md")
 HIDDEN = ("node_modules/", "dist/", ".git")
+ACCEPTANCE_TEST = re.compile(r"^acceptance/.+\.test\.[jt]sx?$")
 MAX_READ_BYTES = 60_000
 MAX_OUTPUT_CHARS = 12_000
 
@@ -47,6 +49,9 @@ class Workspace:
         self.root = (self.worktree / app_dir).resolve()
         self.base_ref = base_ref
         self.timeout = timeout
+        # The acceptance test this run's issue names. Other issues' tests stay out of sight, so agents
+        # build only what their own issue asks for. None hides every acceptance test.
+        self.own_acceptance: str | None = None
 
     # Paths
     def resolve(self, rel: str, *, for_write: bool = False) -> Path:
@@ -63,7 +68,12 @@ class Workspace:
         norm = target.relative_to(self.root).as_posix()
         if for_write and (any(norm == p.rstrip("/") or norm.startswith(p) for p in PROTECTED)):
             raise WorkspaceError(f"Protected path, read-only for agents: {norm}")
+        if self.foreign_acceptance(norm):
+            raise WorkspaceError(f"{norm} belongs to another issue; work only on this run's issue")
         return target
+
+    def foreign_acceptance(self, norm: str) -> bool:
+        return bool(ACCEPTANCE_TEST.match(norm)) and norm != self.own_acceptance
 
     def rel(self, path: Path) -> str:
         return path.relative_to(self.root).as_posix()
@@ -76,7 +86,7 @@ class Workspace:
         files = []
         for p in sorted(base.rglob("*")):
             r = self.rel(p)
-            if p.is_file() and not any(r.startswith(h) or f"/{h}" in f"/{r}" for h in HIDDEN):
+            if p.is_file() and not any(r.startswith(h) or f"/{h}" in f"/{r}" for h in HIDDEN) and not self.foreign_acceptance(r):
                 files.append(r)
         return files[:400]
 

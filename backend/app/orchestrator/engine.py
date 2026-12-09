@@ -276,6 +276,7 @@ class Orchestrator:
         acceptance_file = acceptance_match.group(1) if acceptance_match else None
         if acceptance_file and not (app_root / acceptance_file).is_file():
             acceptance_file = None
+        ws.own_acceptance = acceptance_file
         self._ctx(run_id, acceptance_file=acceptance_file)
 
         # Analysing
