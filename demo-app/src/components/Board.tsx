@@ -2,10 +2,6 @@ import { STATUSES, type Task } from '../types';
 import { TaskCard } from './TaskCard';
 
 export function Board({ tasks }: { tasks: Task[] }) {
-  if (tasks.length === 0) {
-    return <p className="empty-state">No tasks match your filters</p>;
-  }
-
   return (
     <div className="board">
       {STATUSES.map((status) => {
