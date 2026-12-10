@@ -35,10 +35,15 @@ def _no_developer_env(monkeypatch):
     # get_settings() would also read the .env file itself: tests that do not build settings get the defaults.
     defaults = config.Settings(_env_file=None)
     monkeypatch.setattr(config, "get_settings", lambda: defaults)
-    for mod in ("app.models.db", "app.agents.registry", "app.agents.runtime", "app.services.llm", "app.orchestrator.engine", "app.api.routes"):
+    for mod in ("app.models.db", "app.agents.registry", "app.agents.runtime", "app.services.llm", "app.orchestrator.engine", "app.api.routes", "app.projects"):
         module = __import__(mod, fromlist=["x"])
         if hasattr(module, "get_settings"):
             monkeypatch.setattr(module, "get_settings", lambda: defaults)
+    # The API caches its projects and orchestrators: every test starts without them
+    from app.api import routes
+
+    monkeypatch.setattr(routes, "_projects", None)
+    monkeypatch.setattr(routes, "_project_orchestrators", {})
 
 
 @pytest.fixture
@@ -72,7 +77,7 @@ def settings(tmp_path, monkeypatch):
     s.data_dir.mkdir(parents=True, exist_ok=True)
     s.worktrees_dir.mkdir(parents=True, exist_ok=True)
     monkeypatch.setattr(config, "get_settings", lambda: s)
-    for mod in ("app.models.db", "app.agents.registry", "app.agents.runtime", "app.services.llm", "app.orchestrator.engine", "app.api.routes"):
+    for mod in ("app.models.db", "app.agents.registry", "app.agents.runtime", "app.services.llm", "app.orchestrator.engine", "app.api.routes", "app.projects"):
         module = __import__(mod, fromlist=["x"])
         if hasattr(module, "get_settings"):
             monkeypatch.setattr(module, "get_settings", lambda: s)

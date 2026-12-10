@@ -9,7 +9,7 @@ import { relative } from '@/lib/utils';
 import { api } from '@/services/api';
 import type { ActivityItem, Task } from '@/services/types';
 
-export function TaskPanel({ number, onClose, onSaved }: { number: number | null; onClose: () => void; onSaved: () => void }) {
+export function TaskPanel({ number, project, onClose, onSaved }: { number: number | null; project?: string; onClose: () => void; onSaved: () => void }) {
   const [task, setTask] = useState<Task | null>(null);
   const [activity, setActivity] = useState<ActivityItem[]>([]);
   const [draft, setDraft] = useState<Partial<Task>>({});
@@ -21,19 +21,19 @@ export function TaskPanel({ number, onClose, onSaved }: { number: number | null;
     setTask(null);
     setDraft({});
     setError(null);
-    api.task(number).then((r) => { setTask(r.task); setActivity(r.activity); }).catch((e) => setError(e.message));
-  }, [number]);
+    api.task(number, project).then((r) => { setTask(r.task); setActivity(r.activity); }).catch((e) => setError(e.message));
+  }, [number, project]);
 
   const save = async () => {
     if (!number) return;
     setSaving(true);
     setError(null);
     try {
-      const updated = await api.updateTask(number, draft);
+      const updated = await api.updateTask(number, draft, project);
       setTask(updated);
       setDraft({});
       onSaved();
-      const r = await api.task(number);
+      const r = await api.task(number, project);
       setActivity(r.activity);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));

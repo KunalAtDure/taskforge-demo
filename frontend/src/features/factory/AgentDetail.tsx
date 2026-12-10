@@ -7,7 +7,7 @@ import type { Agent, RunDetail } from '@/services/types';
 import { AGENT_META, PROVIDER_LABEL } from './agentMeta';
 
 function Json({ value }: { value: unknown }) {
-  return <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-[#0f1b2d] p-3 text-[11.5px] leading-relaxed text-[#d6e2f0]">{JSON.stringify(value, null, 2)}</pre>;
+  return <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-[#0f1b2d] p-3 text-[11.5px] leading-relaxed text-[#d6e2f0]">{JSON.stringify(value, null, 2).replace(/\\n/g, '\n')}</pre>;
 }
 
 export function AgentDetail({ agent, detail, open, onOpenChange }: { agent: Agent | null; detail: RunDetail | null; open: boolean; onOpenChange: (o: boolean) => void }) {

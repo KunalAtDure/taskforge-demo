@@ -50,16 +50,20 @@ def now() -> datetime:
 
 
 class Orchestrator:
-    def __init__(self, settings: Settings | None = None, github: GitHubClient | None = None):
+    def __init__(self, settings: Settings | None = None, github: GitHubClient | None = None, project_id: str = "workboard"):
+        # One orchestrator per project (app.projects): its settings point at that project's repository.
         self.settings = settings or get_settings()
         self.github = github or GitHubClient(self.settings)
+        self.project_id = project_id
         self.tasks: dict[int, asyncio.Task] = {}
 
     # Public API
     async def start(self, issue_number: int) -> Run:
         if any(not t.done() for t in self.tasks.values()):
-            raise StartError("A factory run is already in progress. Wait for it to finish or cancel it.")
+            raise StartError("A factory run is already in progress for this application. Wait for it to finish or cancel it.")
         if self.settings.taskforge_mode == "simulation":
+            if self.project_id != "workboard":
+                raise StartError("Simulation mode replays the WorkBoard demo only")
             from app.orchestrator.simulation import run_simulation
 
             run = self._create_run(issue_number, "Add priority filtering to the WorkBoard task list", "simulation")
@@ -115,10 +119,10 @@ class Orchestrator:
     # Run bookkeeping
     def _create_run(self, issue_number: int, title: str, mode: str) -> Run:
         with session() as db:
-            run = Run(issue_number=issue_number, issue_title=title, mode=mode, state="queued", context={})
+            run = Run(project=self.project_id, issue_number=issue_number, issue_title=title, mode=mode, state="queued", context={})
             db.add(run)
             db.commit()
-        bus.publish("run.created", f"Run #{run.id} queued for issue #{issue_number}", run_id=run.id, simulated=mode == "simulation", data={"issue": issue_number})
+        bus.publish("run.created", f"Run #{run.id} queued for issue #{issue_number}", run_id=run.id, simulated=mode == "simulation", data={"issue": issue_number, "project": self.project_id})
         return run
 
     def _set_state(self, run_id: int, state: str, **fields: Any) -> None:
@@ -272,6 +276,7 @@ class Orchestrator:
         acceptance_file = acceptance_match.group(1) if acceptance_match else None
         if acceptance_file and not (app_root / acceptance_file).is_file():
             acceptance_file = None
+        ws.own_acceptance = acceptance_file
         self._ctx(run_id, acceptance_file=acceptance_file)
 
         # Analysing

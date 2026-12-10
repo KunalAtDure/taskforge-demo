@@ -49,6 +49,7 @@ export function Timeline({ events, showDetail, follow = true }: { events: Factor
                 <span className="font-mono">{timeOf(e.ts)}</span>
                 {agent && e.agent_id && <span className="font-semibold" style={{ color: agent.color }}>{e.agent_id === 'qa' ? 'QA' : e.agent_id[0].toUpperCase() + e.agent_id.slice(1)}</span>}
                 {!e.agent_id && <span className="font-semibold text-ink-soft">Orchestrator</span>}
+                {e.app && <span className="truncate">· {e.app}</span>}
                 {e.simulated && <Badge tone="amber" className="px-1.5 py-0 text-[10px]">SIM</Badge>}
               </div>
               <div className="break-words text-[12.5px] leading-snug text-ink">{e.type === 'run.state' ? `State → ${e.message.replace('_', ' ')}` : e.message}</div>

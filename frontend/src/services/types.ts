@@ -27,6 +27,7 @@ export interface BoardMetrics {
   overdue: number;
   completion_rate: number;
   factory_eligible: number;
+  by_project?: { id: string; name: string; total: number; completed: number; factory_eligible: number }[];
 }
 
 export interface ActivityItem { ts: string; actor: string; kind: string; text: string }
@@ -40,6 +41,8 @@ export interface FactoryEvent {
   message: string;
   data: Record<string, unknown>;
   simulated: boolean;
+  /** Application name, on overview activity when several applications exist. */
+  app?: string;
 }
 
 export interface Agent {
@@ -67,6 +70,7 @@ export type PrState = 'open' | 'merged' | 'closed';
 
 export interface RunSummary {
   id: number;
+  project: string;
   issue_number: number;
   issue_title: string;
   mode: 'live' | 'simulation';
@@ -149,12 +153,35 @@ export interface RunDetail {
   tool_calls: ToolCallRow[];
 }
 
+/** An application the factory builds: its own repository, clone and app folder. */
+export interface Project {
+  id: string;
+  name: string;
+  description: string;
+  repo: string;
+  app_url: string;
+  app_dir: string;
+  latest_run: RunSummary | null;
+}
+
+export interface ProjectReadiness {
+  id: string;
+  name: string;
+  repo: string;
+  app_url: string;
+  github: Readiness['github'];
+  workspace: Readiness['workspace'];
+  ok: boolean;
+  ready: boolean;
+}
+
 export interface Readiness {
   mode: 'live' | 'simulation';
   github: { configured: boolean; repo: string; auth: string; connected: boolean; detail: string; default_branch?: string };
   workspace: { repo_path: string; is_git_repo: boolean; app_dir: string; dependencies_installed: boolean };
   providers: Record<string, ProviderStatus>;
   agents: { id: string; name: string; provider: string; model: string; enabled: boolean; available: boolean; detail: string }[];
+  projects: ProjectReadiness[];
   ready: boolean;
-  limits: { max_fix_attempts: number; run_timeout_seconds: number; run_token_budget: number; developer_max_steps: number };
+  limits: { max_fix_attempts: number; run_timeout_seconds: number; run_token_budget: number; developer_max_steps: number; architect_max_steps?: number; llm_max_concurrency?: number };
 }

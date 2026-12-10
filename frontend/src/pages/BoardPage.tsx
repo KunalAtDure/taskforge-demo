@@ -7,6 +7,8 @@ import { EmptyState, ErrorNote, PageHeader, Spinner } from '@/components/ui/feed
 import { Field, Input, Select, Textarea } from '@/components/ui/form';
 import { Modal } from '@/components/ui/sheet';
 import { TaskPanel } from '@/features/board/TaskPanel';
+import { ProjectSwitcher } from '@/features/projects/ProjectSwitcher';
+import { useSelectedProject } from '@/hooks/useProject';
 import { useApi } from '@/hooks/useApi';
 import { cn } from '@/lib/utils';
 import { api } from '@/services/api';
@@ -39,7 +41,11 @@ function TaskCard({ task, onOpen }: { task: Task; onOpen: () => void }) {
 }
 
 export function BoardPage() {
-  const { data, error, loading, reload, setData } = useApi(api.board, []);
+  const [project, selectProject] = useSelectedProject();
+  const { data: projectsData } = useApi(api.projects, []);
+  const projects = projectsData?.projects ?? [];
+  const current = projects.find((p) => p.id === project);
+  const { data, error, loading, reload, setData } = useApi(() => api.board(project), [project]);
   // GitHub's issue list lags a few seconds behind a create: show the new task at once, then re-sync.
   const addCreated = (task: Task) => {
     setData((d) => (d ? { ...d, tasks: [task, ...d.tasks.filter((t) => t.number !== task.number)] } : d));
@@ -58,10 +64,13 @@ export function BoardPage() {
   return (
     <div>
       <PageHeader
-        title="WorkBoard"
+        title={projects.length > 1 ? `${current?.name ?? 'WorkBoard'} tasks` : 'WorkBoard'}
         description={data ? <>Business tasks from <span className="font-mono">{data.source.replace('github:', '')}</span>. GitHub issues are the source of truth.</> : 'Business tasks backed by GitHub issues.'}
         actions={<Button onClick={() => setCreating(true)} disabled={!data}><Plus size={16} /> New task</Button>}
       />
+      {projects.length > 1 && (
+        <div className="mb-5"><ProjectSwitcher projects={projects} selected={project} onSelect={(id) => { setOpen(null); selectProject(id); }} /></div>
+      )}
       {error && <ErrorNote className="mb-5">{error}{error.includes('not configured') && <> <Link to="/settings" className="underline">Open Settings</Link></>}</ErrorNote>}
       {loading && !data && <Spinner />}
       {data && (
@@ -94,7 +103,7 @@ export function BoardPage() {
                     </h2>
                     <div className="space-y-2.5">
                       {items.map((t) => <TaskCard key={t.number} task={t} onOpen={() => setOpen(t.number)} />)}
-                      {items.length === 0 && <p className="py-6 text-center text-[12.5px] text-ink-faint">No tasks match.</p>}
+                      {items.length === 0 && <p className="py-6 text-center text-[12.5px] text-ink-faint">{query.trim() || priorities.length ? 'No tasks match your filters.' : 'No tasks here.'}</p>}
                     </div>
                   </section>
                 );
@@ -103,13 +112,13 @@ export function BoardPage() {
           )}
         </>
       )}
-      <TaskPanel number={open} onClose={() => setOpen(null)} onSaved={reload} />
-      <CreateTask open={creating} onOpenChange={setCreating} onCreated={(task) => { setCreating(false); addCreated(task); }} />
+      <TaskPanel number={open} project={project} onClose={() => setOpen(null)} onSaved={reload} />
+      <CreateTask project={project} open={creating} onOpenChange={setCreating} onCreated={(task) => { setCreating(false); addCreated(task); }} />
     </div>
   );
 }
 
-function CreateTask({ open, onOpenChange, onCreated }: { open: boolean; onOpenChange: (o: boolean) => void; onCreated: (task: Task) => void }) {
+function CreateTask({ open, onOpenChange, onCreated, project }: { open: boolean; onOpenChange: (o: boolean) => void; onCreated: (task: Task) => void; project: string }) {
   const [form, setForm] = useState({ title: '', description: '', priority: 'medium' as Priority, owner: '', due_date: '', criteria: '' });
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -117,7 +126,7 @@ function CreateTask({ open, onOpenChange, onCreated }: { open: boolean; onOpenCh
     setSaving(true);
     setError(null);
     try {
-      const task = await api.createTask({ title: form.title, description: form.description, priority: form.priority, owner: form.owner, due_date: form.due_date, acceptance_criteria: form.criteria.split('\n').filter((l) => l.trim()) });
+      const task = await api.createTask({ title: form.title, description: form.description, priority: form.priority, owner: form.owner, due_date: form.due_date, acceptance_criteria: form.criteria.split('\n').filter((l) => l.trim()) }, project);
       setForm({ title: '', description: '', priority: 'medium', owner: '', due_date: '', criteria: '' });
       onCreated(task);
     } catch (e) {

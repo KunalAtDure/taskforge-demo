@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 
 const NAV = [
   { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
-  { to: '/board', label: 'WorkBoard', icon: SquareKanban },
+  { to: '/board', label: 'Task Boards', icon: SquareKanban },
   { to: '/factory', label: 'Factory Control Center', icon: Factory },
   { to: '/agents', label: 'Agent Registry', icon: Bot },
   { to: '/history', label: 'Execution History', icon: History },
@@ -53,7 +53,11 @@ export function AppShell() {
             <span className="text-ink-soft">Factory</span>
             <span className={cn('font-medium', ready?.ready ? 'text-success' : 'text-amber')}>{ready ? (ready.ready ? 'Ready' : 'Setup needed') : '…'}</span>
           </div>
-          <div className="mt-1 truncate text-ink-faint" title={ready?.github.repo}>{ready?.github.repo || 'No repository'}</div>
+          {(ready?.projects ?? []).map((p) => (
+            <div key={p.id} className="mt-1 flex items-center gap-1.5 truncate text-ink-faint" title={`${p.name}: ${p.repo}`}>
+              <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', p.ready ? 'bg-success' : 'bg-amber')} />{p.repo || 'No repository'}
+            </div>
+          ))}
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">

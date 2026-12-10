@@ -92,6 +92,25 @@ the runbook starts it at the beginning of the talk.
 To compare models on the real task without touching GitHub, run the bake-off (real models, worktree and checks;
 GitHub faked; each run in a temporary repo): `cd backend && .venv/bin/python scripts/bakeoff.py --developer kimi-k2.7-code minimax-m3`.
 
+## Several applications
+
+The factory can build more than one application, each in **its own repository** with its own issues, CI,
+branch protection and deployment. List them in `backend/projects.yaml` and set
+`PROJECTS_CONFIG_PATH=backend/projects.yaml`. The first entry (`workboard`) keeps `GITHUB_REPO`,
+`TARGET_REPO_PATH` and `TARGET_APP_DIR`; every other entry names its repository, local clone and app folder.
+
+- One run at a time **per application**; different applications run side by side. Each run works in a
+  worktree of its own repository and opens its pull request there.
+- Model calls across all runs share one limit (`LLM_MAX_CONCURRENCY`, default 3, Ollama Cloud's limit on
+  Pro and Pay as you go): extra calls wait their turn instead of failing.
+- The UI shows one tab per application (Task Boards, Factory Control Center) with each one's latest run live.
+- For each extra repository: install the GitHub App on it, give it the same guardrails (CI with `scope-guard`,
+  `app-checks`, `acceptance`; `.github/factory-protected-paths.txt`; branch protection) and run `npm ci` in its
+  app folder in the local clone. [KunalAtDure/onboarding-wizard](https://github.com/KunalAtDure/onboarding-wizard)
+  is the second demo application.
+- Each application deploys on its own to GitHub Pages when a pull request merges
+  (`.github/workflows/workboard-deploy.yml` here; `deploy.yml` in the other repository).
+
 ## How a run works
 
 1. **Start**: only an open issue with `factory:ready` can start. Labels move to `factory:in-progress`.

@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     # Local clone of github_repo that contains the target application.
     target_repo_path: Path = REPO_ROOT
     target_app_dir: str = "demo-app"
+    # More applications the factory builds, each in its own repository (YAML; see backend/projects.yaml).
+    # Unset: one project, from GITHUB_REPO / TARGET_REPO_PATH / TARGET_APP_DIR.
+    projects_config_path: Path | None = None
 
     # LLM providers. Keys are read by LiteLLM from the standard variables
     # (ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY); Ollama needs only its URL.
@@ -53,10 +56,15 @@ class Settings(BaseSettings):
     developer_max_steps: int = 40
     architect_max_steps: int = 10
     command_timeout_seconds: int = 240
+    # Model calls in flight at once, across every run (Ollama Cloud Pro and Pay as you go allow 3).
+    # Further calls wait their turn instead of failing.
+    llm_max_concurrency: int = Field(3, ge=1, le=32)
 
     def model_post_init(self, __context) -> None:
         if not self.agents_config_path.is_absolute():
             self.agents_config_path = REPO_ROOT / self.agents_config_path
+        if self.projects_config_path and not self.projects_config_path.is_absolute():
+            self.projects_config_path = REPO_ROOT / self.projects_config_path
         if not self.target_repo_path.is_absolute():
             self.target_repo_path = (REPO_ROOT / self.target_repo_path).resolve()
 

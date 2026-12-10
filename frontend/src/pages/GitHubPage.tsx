@@ -42,13 +42,19 @@ export function GitHubPage() {
       {gh && (
         <div className="grid gap-5 xl:grid-cols-2">
           <Card>
-            <CardHeader title="Connection" />
-            <div className="space-y-3 p-5 text-[13px]">
-              <div className="flex items-center justify-between"><span className="text-ink-soft">Repository</span><span className="font-mono">{gh.repo || 'not set'}</span></div>
-              <div className="flex items-center justify-between"><span className="text-ink-soft">Authentication</span><Badge tone={gh.auth === 'github_app' ? 'green' : gh.auth === 'token' ? 'amber' : 'red'}>{gh.auth === 'github_app' ? 'GitHub App (short-lived token)' : gh.auth === 'token' ? 'Personal access token' : 'none'}</Badge></div>
-              <div className="flex items-center justify-between"><span className="text-ink-soft">Status</span>{gh.connected ? <span className="inline-flex items-center gap-1 text-success"><CircleCheck size={14} /> Connected</span> : <span className="inline-flex items-center gap-1 text-danger"><CircleX size={14} /> Not connected</span>}</div>
-              <p className="rounded-lg bg-canvas p-3 text-ink-soft">{gh.detail}</p>
-              {gh.auth === 'token' && <p className="text-[12.5px] text-amber">With a personal token, pull requests are authored by you, so you cannot approve them yourself. A GitHub App gives the factory its own identity.</p>}
+            <CardHeader title={(ready?.projects?.length ?? 0) > 1 ? 'Connections' : 'Connection'} description={(ready?.projects?.length ?? 0) > 1 ? 'One repository per application: separate code, issues, checks and deployment.' : undefined} />
+            <div className="divide-y divide-line">
+              {(ready?.projects?.length ? ready.projects : [{ id: 'workboard', name: 'WorkBoard', app_url: '', github: gh }]).map((p) => (
+                <div key={p.id} className="space-y-3 p-5 text-[13px]">
+                  {(ready?.projects?.length ?? 0) > 1 && <div className="text-[14px] font-semibold">{p.name}</div>}
+                  <div className="flex items-center justify-between"><span className="text-ink-soft">Repository</span><span className="font-mono">{p.github.repo || 'not set'}</span></div>
+                  <div className="flex items-center justify-between"><span className="text-ink-soft">Authentication</span><Badge tone={p.github.auth === 'github_app' ? 'green' : p.github.auth === 'token' ? 'amber' : 'red'}>{p.github.auth === 'github_app' ? 'GitHub App (short-lived token)' : p.github.auth === 'token' ? 'Personal access token' : 'none'}</Badge></div>
+                  <div className="flex items-center justify-between"><span className="text-ink-soft">Status</span>{p.github.connected ? <span className="inline-flex items-center gap-1 text-success"><CircleCheck size={14} /> Connected</span> : <span className="inline-flex items-center gap-1 text-danger"><CircleX size={14} /> Not connected</span>}</div>
+                  {p.app_url && <div className="flex items-center justify-between"><span className="text-ink-soft">Deployed app</span><a className="text-brand underline" href={p.app_url} target="_blank" rel="noreferrer">{p.app_url.replace('https://', '')}</a></div>}
+                  <p className="rounded-lg bg-canvas p-3 text-ink-soft">{p.github.detail}</p>
+                </div>
+              ))}
+              {gh.auth === 'token' && <p className="p-5 text-[12.5px] text-amber">With a personal token, pull requests are authored by you, so you cannot approve them yourself. A GitHub App gives the factory its own identity.</p>}
             </div>
           </Card>
           <Card>
