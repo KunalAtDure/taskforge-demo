@@ -27,6 +27,7 @@ export interface BoardMetrics {
   overdue: number;
   completion_rate: number;
   factory_eligible: number;
+  by_project?: { id: string; name: string; total: number; completed: number; factory_eligible: number }[];
 }
 
 export interface ActivityItem { ts: string; actor: string; kind: string; text: string }
@@ -40,6 +41,8 @@ export interface FactoryEvent {
   message: string;
   data: Record<string, unknown>;
   simulated: boolean;
+  /** Application name, on overview activity when several applications exist. */
+  app?: string;
 }
 
 export interface Agent {
@@ -180,5 +183,5 @@ export interface Readiness {
   agents: { id: string; name: string; provider: string; model: string; enabled: boolean; available: boolean; detail: string }[];
   projects: ProjectReadiness[];
   ready: boolean;
-  limits: { max_fix_attempts: number; run_timeout_seconds: number; run_token_budget: number; developer_max_steps: number; llm_max_concurrency?: number };
+  limits: { max_fix_attempts: number; run_timeout_seconds: number; run_token_budget: number; developer_max_steps: number; architect_max_steps?: number; llm_max_concurrency?: number };
 }

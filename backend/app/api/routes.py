@@ -124,6 +124,7 @@ async def readiness() -> dict[str, Any]:
             "run_timeout_seconds": s.run_timeout_seconds,
             "run_token_budget": s.run_token_budget,
             "developer_max_steps": s.developer_max_steps,
+            "architect_max_steps": s.architect_max_steps,
             "llm_max_concurrency": s.llm_max_concurrency,
         },
     }
@@ -415,17 +416,38 @@ async def overview() -> dict[str, Any]:
                 for p in projects()
             ],
         }
-        activity = [serialize_event(e) for e in recent]
-    board_metrics = None
-    board_error = None
-    if get_settings().github_configured:
-        try:
-            board_metrics = board.metrics(await board.list_tasks(github()))
-        except GitHubError as e:
-            board_error = str(e)
-    else:
-        board_error = "GitHub is not configured"
+        run_project = {r.id: r.project or PRIMARY_ID for r in db.query(Run.id, Run.project).filter(Run.id.in_({e.run_id for e in recent if e.run_id}))}
+        names = {p.id: p.name for p in projects()}
+        activity = []
+        for e in recent:
+            item = serialize_event(e)
+            if len(names) > 1 and e.run_id in run_project:
+                item["app"] = names.get(run_project[e.run_id], run_project[e.run_id])
+            activity.append(item)
+    board_metrics, board_error = await _board_overview()
     return {"factory": stats, "board": board_metrics, "board_error": board_error, "activity": activity, "mode": get_settings().taskforge_mode}
+
+
+async def _board_overview() -> tuple[dict[str, Any] | None, str | None]:
+    """Task metrics across every application's issues, with a per-application breakdown."""
+    every: list[dict[str, Any]] = []
+    per_project: list[dict[str, Any]] = []
+    errors: list[str] = []
+    for p in projects():
+        if not p.settings.github_configured:
+            errors.append(f"{p.name}: GitHub is not configured")
+            continue
+        try:
+            tasks = await board.list_tasks(github(p.id))
+        except GitHubError as e:
+            errors.append(f"{p.name}: {e}")
+            continue
+        every += tasks
+        m = board.metrics(tasks)
+        per_project.append({"id": p.id, "name": p.name, "total": m["total"], "completed": m["by_status"]["completed"], "factory_eligible": m["factory_eligible"]})
+    if not per_project:
+        return None, "; ".join(errors) or "GitHub is not configured"
+    return {**board.metrics(every), "by_project": per_project}, ("; ".join(errors) or None)
 
 
 def _runs_by_day(runs: list[Run]) -> list[dict[str, Any]]:

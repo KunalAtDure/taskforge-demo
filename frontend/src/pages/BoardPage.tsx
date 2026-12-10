@@ -103,7 +103,7 @@ export function BoardPage() {
                     </h2>
                     <div className="space-y-2.5">
                       {items.map((t) => <TaskCard key={t.number} task={t} onOpen={() => setOpen(t.number)} />)}
-                      {items.length === 0 && <p className="py-6 text-center text-[12.5px] text-ink-faint">No tasks match.</p>}
+                      {items.length === 0 && <p className="py-6 text-center text-[12.5px] text-ink-faint">{query.trim() || priorities.length ? 'No tasks match your filters.' : 'No tasks here.'}</p>}
                     </div>
                   </section>
                 );

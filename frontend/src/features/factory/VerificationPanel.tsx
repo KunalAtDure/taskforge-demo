@@ -53,7 +53,7 @@ export function VerificationPanel({ detail, prState }: { detail: RunDetail | nul
           )}
           {plan && (
             <Section title="Implementation plan (Solution Architect)">
-              <p className="text-[13.5px] text-ink">{plan.approach}</p>
+              <Prose text={plan.approach} />
               <div className="mt-3 grid gap-2 md:grid-cols-2">
                 {plan.files_to_change.map((f) => (
                   <div key={f.path} className="rounded-lg border border-line px-3 py-2">
@@ -181,5 +181,19 @@ export function VerificationPanel({ detail, prState }: { detail: RunDetail | nul
         </TabsContent>
       </div>
     </Tabs>
+  );
+}
+
+/** Plan text from a model: keeps its line breaks, and shows "1. … 2. …" run together in one paragraph as a list. */
+function Prose({ text }: { text: string }) {
+  const parts = text.trim().split(/\s+(?=\d{1,2}\.\s)/);
+  const items = parts.filter((p) => /^\d{1,2}\.\s/.test(p));
+  if (items.length < 2) return <p className="whitespace-pre-line text-[13.5px] text-ink">{text.trim()}</p>;
+  const intro = parts[0] && !/^\d{1,2}\.\s/.test(parts[0]) ? parts[0] : null;
+  return (
+    <div className="text-[13.5px] text-ink">
+      {intro && <p className="mb-1.5 whitespace-pre-line">{intro}</p>}
+      <ol className="list-decimal space-y-1 pl-5">{items.map((p, i) => <li key={i} className="whitespace-pre-line">{p.replace(/^\d{1,2}\.\s+/, '')}</li>)}</ol>
+    </div>
   );
 }

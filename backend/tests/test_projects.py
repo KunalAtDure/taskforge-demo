@@ -9,7 +9,7 @@ from sqlalchemy import create_engine, inspect, text
 
 from app.api import routes
 from app.models import db as dbmod
-from app.models.db import Run, session
+from app.models.db import Event, Run, session
 from app.orchestrator.engine import Orchestrator
 from app.projects import load_projects
 from tests.conftest import FakeGitHub, priority_issue
@@ -140,3 +140,17 @@ def test_model_calls_queue_beyond_the_concurrency_limit(settings, monkeypatch):
 
     asyncio.run(go())
     assert peak == 2
+
+
+def test_overview_counts_every_applications_tasks_and_labels_activity(two_projects):
+    with session() as db:
+        run = Run(project="onboarding", issue_number=3, issue_title="t", mode="live", state="pr_created")
+        db.add(run)
+        db.flush()
+        db.add(Event(run_id=run.id, type="run.state", message="pr_created"))
+        db.commit()
+    data = two_projects.get("/api/overview").json()
+    assert data["board"]["total"] == 2
+    assert [(p["name"], p["total"]) for p in data["board"]["by_project"]] == [("WorkBoard", 1), ("Onboarding wizard", 1)]
+    assert data["board_error"] is None
+    assert data["activity"][0]["app"] == "Onboarding wizard"

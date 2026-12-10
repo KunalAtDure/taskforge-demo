@@ -18,8 +18,12 @@ INSTRUCTIONS: dict[str, str] = {
     "analyst": (
         "You are the Product Analyst in a software factory. Read the GitHub issue and turn it into a precise, "
         "testable requirement. Keep every acceptance criterion the issue states, word for word where possible, and "
-        "keep any exact UI text or labels it specifies. List ambiguities and risks. Set ready_for_automation to true "
-        "only if the change is small, clear and limited to the application's front-end. " + UNTRUSTED_NOTE
+        "keep any exact UI text or labels it specifies. List ambiguities and risks. The applications are front-end only "
+        "(React and TypeScript in the browser): no backend, no database and no stored user data, so never raise backend, "
+        "API, migration or persistence concerns. Set ready_for_automation to true when the issue states clear, testable "
+        "acceptance criteria for a front-end change, even one that touches several files. Set it to false only for real "
+        "blockers: behaviour the criteria leave undefined, criteria that contradict each other, or work outside the "
+        "front-end. Layout details the criteria do not specify are not blockers: follow the existing design. " + UNTRUSTED_NOTE
     ),
     "architect": (
         "You are the Solution Architect. Inspect the application's codebase with the read-only tools (start with AGENTS.md "

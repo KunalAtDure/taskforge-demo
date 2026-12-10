@@ -80,7 +80,7 @@ export function SettingsPage() {
               <div className="rounded-xl bg-canvas p-3"><div className="text-ink-faint">Fix attempts</div><div className="text-lg font-semibold">{r.limits.max_fix_attempts}</div></div>
               <div className="rounded-xl bg-canvas p-3"><div className="text-ink-faint">Run timeout</div><div className="text-lg font-semibold">{formatDuration(r.limits.run_timeout_seconds)}</div></div>
               <div className="rounded-xl bg-canvas p-3"><div className="text-ink-faint">Token budget per run</div><div className="text-lg font-semibold">{formatTokens(r.limits.run_token_budget)}</div></div>
-              <div className="rounded-xl bg-canvas p-3"><div className="text-ink-faint">Developer tool steps</div><div className="text-lg font-semibold">{r.limits.developer_max_steps}</div></div>
+              <div className="rounded-xl bg-canvas p-3"><div className="text-ink-faint">Tool steps per agent</div><div className="text-lg font-semibold">{r.limits.architect_max_steps ? `Architect ${r.limits.architect_max_steps} · Developer ${r.limits.developer_max_steps}` : r.limits.developer_max_steps}</div></div>
               {r.limits.llm_max_concurrency && <div className="rounded-xl bg-canvas p-3"><div className="text-ink-faint">Model calls at once (all runs)</div><div className="text-lg font-semibold">{r.limits.llm_max_concurrency}</div></div>}
             </div>
           </Card>
