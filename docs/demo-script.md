@@ -28,19 +28,20 @@ cd ~/Projects/taskforge-demo/demo-app && nvm use 20.19.5 && npx vite --port 5174
 ```
 
 **Terminal 3: WorkBoard preview (loaded with the backup)**
+The preview may already exist from a rehearsal: these commands create it only if it is missing, always load the backup, and start the server only if port 5175 is free.
 ```sh
 cd ~/Projects/taskforge-demo && git fetch -q origin
-git worktree add --detach ~/taskforge-preview origin/backup/issue-7-run-4
-ln -s "$PWD/demo-app/node_modules" ~/taskforge-preview/demo-app/node_modules
-cd ~/taskforge-preview/demo-app && nvm use 20.19.5 && npx vite --port 5175
+[ -d ~/taskforge-preview ] || { git worktree add --detach ~/taskforge-preview origin/backup/issue-7-run-4 && ln -s "$PWD/demo-app/node_modules" ~/taskforge-preview/demo-app/node_modules; }
+cd ~/taskforge-preview && git checkout -q --detach origin/backup/issue-7-run-4
+lsof -iTCP:5175 -sTCP:LISTEN >/dev/null && echo "5175 already running" || (cd demo-app && nvm use 20.19.5 && npx vite --port 5175)
 ```
 
 **Terminal 4: Onboarding preview (loaded with `main`)**
 ```sh
 cd ~/Projects/onboarding-wizard && git fetch -q origin
-git worktree add --detach ~/onboarding-preview origin/main
-ln -s "$PWD/app/node_modules" ~/onboarding-preview/app/node_modules
-cd ~/onboarding-preview/app && nvm use 20.19.5 && npx vite --port 5177
+[ -d ~/onboarding-preview ] || { git worktree add --detach ~/onboarding-preview origin/main && ln -s "$PWD/app/node_modules" ~/onboarding-preview/app/node_modules; }
+cd ~/onboarding-preview && git checkout -q --detach origin/main
+lsof -iTCP:5177 -sTCP:LISTEN >/dev/null && echo "5177 already running" || (cd app && nvm use 20.19.5 && npx vite --port 5177)
 ```
 
 **Browser tabs, in this order** (use `localhost` for the apps; `127.0.0.1` won't connect):
@@ -100,7 +101,15 @@ git -C ~/Projects/onboarding-wizard worktree remove --force ~/onboarding-preview
 | Onboarding #5 | 3m03s | 192k | 1 | `backup/issue-5-run-9` |
 | Onboarding #6 | 3m16s | 398k | 1 | `backup/issue-6-run-14` |
 
-#5 and #7 ran at the same time. #6 started as #5 finished, so both onboarding PRs were ready about 6.5 minutes after Start: in time for the 9:30 reveal, with slack. The preview checkout for a backup is `git checkout -q --detach origin/backup/<name>`.
+**Final dry run, 11 Dec, the whole script through the UI:**
+
+| Issue | Time | Tokens | Attempts | Backup branch |
+|---|---|---|---|---|
+| WorkBoard #7 | 2m22s | 120k | 1 | `backup/issue-7-run-7b` |
+| Onboarding #5 | 2m52s | 166k | 1 | `backup/issue-5-run-6` |
+| Onboarding #6 | 4m00s | 480k | 1 | `backup/issue-6-run-8` |
+
+#5 and #7 ran at the same time. #6 started as #5 finished. In the final dry run the last PR (#6) was ready about 7.3 minutes after Start: on stage that is about 8:20, still before the 9:30 reveal, but with about a minute less slack than on the 10th. Start #6 as soon as #5's card says "PR awaiting human review". The preview checkout for a backup is `git checkout -q --detach origin/backup/<name>`.
 
 ## Things to know
 
