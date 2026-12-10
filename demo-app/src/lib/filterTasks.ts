@@ -1,8 +1,10 @@
-import type { Task } from '../types';
+import type { Priority, Task } from '../types';
 
 export interface TaskFilters {
   /** Free-text search across title, description and assignee. Case-insensitive. */
   query: string;
+  /** Selected priorities. Empty means no priority restriction. */
+  priorities: Priority[];
 }
 
 export function matchesQuery(task: Task, query: string): boolean {
@@ -12,5 +14,9 @@ export function matchesQuery(task: Task, query: string): boolean {
 }
 
 export function filterTasks(tasks: Task[], filters: TaskFilters): Task[] {
-  return tasks.filter((task) => matchesQuery(task, filters.query));
+  return tasks.filter(
+    (task) =>
+      matchesQuery(task, filters.query) &&
+      (filters.priorities.length === 0 || filters.priorities.includes(task.priority)),
+  );
 }
